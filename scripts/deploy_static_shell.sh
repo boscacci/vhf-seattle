@@ -262,10 +262,13 @@ route_direct_paths=(
   "about"
 )
 dev_only_route_index_paths=(
+  "sonic-wake/index.html"
   "performance/index.html"
   "operator/index.html"
 )
 dev_only_route_direct_paths=(
+  "sonic-wake/"
+  "sonic-wake"
   "performance/"
   "performance"
   "operator/"
@@ -310,6 +313,8 @@ invalidate_paths=(
   "/ais/*"
   "/map"
   "/map/*"
+  "/sonic-wake"
+  "/sonic-wake/*"
   "/analysis"
   "/analysis/"
   "/analysis/index.html"

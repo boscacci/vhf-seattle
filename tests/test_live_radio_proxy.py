@@ -56,6 +56,18 @@ def test_proxy_serves_static_shell_for_linkable_map_alias() -> None:
     assert "Elliott Bay VHF" in slash_response.text
 
 
+def test_proxy_serves_static_shell_for_sonic_wake_alias() -> None:
+    app = create_app(ProxySettings())
+
+    response = _run(_asgi_get(app, "/sonic-wake"))
+    slash_response = _run(_asgi_get(app, "/sonic-wake/"))
+
+    assert response.status_code == 200
+    assert slash_response.status_code == 200
+    assert "Sonic Wake" in response.text
+    assert "Sonic Wake" in slash_response.text
+
+
 def test_proxy_current_live_stream_uses_first_available_mount() -> None:
     requests = []
 

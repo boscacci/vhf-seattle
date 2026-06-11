@@ -370,6 +370,41 @@ def test_public_site_is_recent_clip_app_with_dedicated_ais_catcher_tab() -> None
     assert "L.tileLayer" not in app_js
 
 
+def test_public_site_has_sonic_wake_ais_audio_matching_view() -> None:
+    app_js = Path("public-site/assets/app.js").read_text(encoding="utf-8")
+    index_html = Path("public-site/index.html").read_text(encoding="utf-8")
+    styles_css = Path("public-site/assets/styles.css").read_text(encoding="utf-8")
+
+    assert "Sonic Wake" in index_html
+    assert 'id="tab-sonic-wake" type="button" data-tab="sonicWake"' in index_html
+    assert 'id="panel-sonic-wake"' in index_html
+    assert 'id="sonic-wake-map"' in index_html
+    assert 'id="sonic-wake-matches"' in index_html
+    assert 'const sonicWakeClipUrl = apiUrl("/api/clips/recent?limit=48");' in app_js
+    assert 'const aisSnapshotUrl = "/ais-catcher/api/ships_array.json?receiver=0";' in app_js
+    assert "normalizeAisCatcherVessels" in app_js
+    assert "epochSecondsToIso(row[13])" in app_js
+    assert 'sonicWake: "sonic-wake",' in app_js
+    assert '"sonic-wake": "sonicWake",' in app_js
+    assert "segments: Array.isArray(clip.segments) ? clip.segments : []" in app_js
+    assert "openingTranscriptForClip(clip)" in app_js
+    assert "first 5 seconds" in app_js
+    assert "segmentRelativeStartSeconds(segment, clip)" in app_js
+    assert "Date.parse(segment.started_at)" in app_js
+    assert "normalizeVesselNameForMatch" in app_js
+    assert "vesselNameTokens" in app_js
+    assert "clipMentionsVessel" in app_js
+    assert "buildSonicWakeMatches" in app_js
+    assert "renderSonicWakeMap" in app_js
+    assert "renderSonicWakeMatchList" in app_js
+    assert "sonic-wake-stage" in styles_css
+    assert "sonic-wake-vessel" in styles_css
+    assert "sonic-wake-link" in styles_css
+    assert "sonic-wake-card" in styles_css
+    assert "/api/ais/tracks" not in app_js
+    assert "mmsi" not in index_html
+
+
 def test_public_site_analysis_copy_clarifies_frequency_metrics() -> None:
     app_js = Path("public-site/assets/app.js").read_text(encoding="utf-8")
 
@@ -482,7 +517,9 @@ def test_static_shell_deploy_excludes_cloud_runtime_data_objects() -> None:
     assert '--exclude "live/channels.json"' in deploy_shell
     assert '--exclude "live/channels/*"' in deploy_shell
     assert '--exclude "ais/latest.json"' in deploy_shell
-    assert "sonic-wake" not in deploy_shell
+    assert '"sonic-wake/index.html"' in deploy_shell
+    assert '"sonic-wake/"' in deploy_shell
+    assert '"/sonic-wake/*"' in deploy_shell
 
 
 def test_public_site_analysis_topics_hide_outliers_and_explain_clusters() -> None:
@@ -641,17 +678,6 @@ def test_public_site_has_about_tab_linking_project_writeup() -> None:
     assert "Jasper" in index_html
     assert ".about-panel" in styles_css
     assert ".about-link" in styles_css
-
-
-def test_public_site_keeps_sonic_wake_off_mainline_shell() -> None:
-    app_js = Path("public-site/assets/app.js").read_text(encoding="utf-8")
-    index_html = Path("public-site/index.html").read_text(encoding="utf-8")
-    styles_css = Path("public-site/assets/styles.css").read_text(encoding="utf-8")
-
-    assert "Sonic Wake" not in index_html
-    assert "sonicWake" not in app_js
-    assert "sonic-wake" not in app_js
-    assert "sonic-wake" not in styles_css
 
 
 def test_public_site_performance_metric_values_average_selected_window() -> None:

@@ -18,6 +18,8 @@ const lexicalAnalysisUrl = apiUrl("/api/analysis/lexical");
 const lexicalManifestUrl = "/analysis/lexical.json";
 const performanceUrl = apiUrl("/api/live/performance");
 const asrFeedbackStatusUrl = apiUrl("/api/asr-feedback/status");
+const sonicWakeClipUrl = apiUrl("/api/clips/recent?limit=48");
+const aisSnapshotUrl = "/ais-catcher/api/ships_array.json?receiver=0";
 const aisCatcherFrameUrl = "/ais-catcher/?lat=47.6190158&lon=-122.3595353&zoom=13&setcoord=false&welcome=false&tab=map";
 const aisCatcherFallbackUrl = "https://aiscatcher.org/";
 const topicClusterFallbackUrl = "/analysis/topic_clusters.html";
@@ -101,6 +103,7 @@ const languageDashboardEnabled = [
   window.location.hostname,
 );
 const performanceDashboardEnabled = privateAppHost;
+const sonicWakeDashboardEnabled = privateAppHost;
 const aisDashboardEnabled = true;
 const featureClipWriteEnabled = privateAppHost;
 const analysisTranscriptReviewEnabled = privateAppHost;
@@ -111,6 +114,7 @@ const tabRouteSegments = {
   search: "search",
   live: "live",
   map: "ais",
+  sonicWake: "sonic-wake",
   language: "analysis",
   performance: "performance",
   about: "about",
@@ -122,6 +126,8 @@ const tabRouteAliases = {
   live: "live",
   ais: "map",
   map: "map",
+  "sonic-wake": "sonicWake",
+  sonicwake: "sonicWake",
   analysis: "language",
   language: "language",
   performance: "performance",
@@ -131,6 +137,14 @@ const liveStatusPollMs = 2000;
 const liveActivityPollMs = 15000;
 const liveQueuePollMs = 5000;
 const clipStatsPollMs = 10000;
+const sonicWakeOpeningWindowSeconds = 5;
+const sonicWakeMaxMatches = 12;
+const sonicWakeBounds = {
+  minLat: 47.45,
+  maxLat: 47.85,
+  minLon: -122.55,
+  maxLon: -122.15,
+};
 const clipPagePrefetchRadius = 2;
 const clipPageMemoryCacheMaxAgeMs = 120000;
 const clipPageMemoryCacheMaxEntries = 16;
@@ -203,6 +217,20 @@ const defaultChannelLabels = {
   "78A": "Non-commercial",
 };
 const monitoredAnalysisChannels = ["05A", "06", "09", "10", "13", "14", "16", "22A", "65A", "66A", "67", "68", "69", "71", "72", "73", "74", "77", "78A"];
+const sonicWakeVesselTokenStopwords = new Set([
+  "AIS",
+  "BOAT",
+  "FERRY",
+  "MOTOR",
+  "MT",
+  "MV",
+  "M/V",
+  "SAILING",
+  "SHIP",
+  "THE",
+  "TUG",
+  "VESSEL",
+]);
 
 function apiUrl(path) {
   return privateApiBaseUrl ? `${privateApiBaseUrl}${path}` : path;
@@ -254,6 +282,7 @@ const tabs = [...document.querySelectorAll(".tab")];
 const languageTab = document.querySelector("#tab-language");
 const performanceTab = document.querySelector("#tab-performance");
 const mapTab = document.querySelector("#tab-map");
+const sonicWakeTab = document.querySelector("#tab-sonic-wake");
 const searchStatus = document.querySelector("#clip-search-status");
 const searchForm = document.querySelector("#clip-search-form");
 const searchQuery = document.querySelector("#clip-search-query");
@@ -266,6 +295,7 @@ const panels = {
   search: document.querySelector("#panel-search"),
   live: document.querySelector("#panel-live"),
   map: document.querySelector("#panel-map"),
+  sonicWake: document.querySelector("#panel-sonic-wake"),
   language: document.querySelector("#panel-language"),
   performance: document.querySelector("#panel-performance"),
   about: document.querySelector("#panel-about"),
@@ -290,6 +320,10 @@ const systemMediaNote = document.querySelector("#system-media-note");
 const mapStatus = document.querySelector("#map-status");
 const aisCatcherFrame = document.querySelector("#ais-catcher-frame");
 const aisFallbackLink = document.querySelector("#ais-fallback-link");
+const sonicWakeStatus = document.querySelector("#sonic-wake-status");
+const sonicWakeMap = document.querySelector("#sonic-wake-map");
+const sonicWakeSummary = document.querySelector("#sonic-wake-summary");
+const sonicWakeMatches = document.querySelector("#sonic-wake-matches");
 const languageStatus = document.querySelector("#language-status");
 const lexicalAnalysis = document.querySelector("#lexical-analysis");
 const performanceStatus = document.querySelector("#performance-status");
@@ -340,11 +374,13 @@ let lastRenderedClipTotal = null;
 let selectedLiveChannel = everythingLiveChannel;
 let activeTab = initialRouteState.tab;
 let mapPayloadLoaded = false;
+let sonicWakePayloadLoaded = false;
 let languagePayloadLoaded = false;
 let performancePayloadLoaded = false;
 let performanceRefreshTimer = null;
 let latestPerformancePayload = null;
 let latestLanguagePayload = null;
+let latestSonicWakePayload = null;
 let hideAnalysisTrafficOutlier = true;
 let selectedPerformanceRangeHours = 2;
 let selectedSearchRecency = "7d";
@@ -503,6 +539,12 @@ if (mapTab) {
 if (panels.map) {
   panels.map.hidden = !aisDashboardEnabled;
 }
+if (sonicWakeTab) {
+  sonicWakeTab.hidden = !sonicWakeDashboardEnabled;
+}
+if (panels.sonicWake) {
+  panels.sonicWake.hidden = !sonicWakeDashboardEnabled;
+}
 
 configureLiveAudioElement();
 clearBrowserMediaSession();
@@ -535,6 +577,8 @@ refreshButton.addEventListener("click", () => {
     loadAndRenderPerformance({ showLoading: false });
   } else if (activeTab === "map") {
     loadAndRenderMap({ showLoading: false });
+  } else if (activeTab === "sonicWake") {
+    loadAndRenderSonicWake({ showLoading: false });
   } else {
     loadAndRender();
   }
@@ -1170,6 +1214,7 @@ function normalizeCachedRecentClipPayload(payload) {
       transcript_reviewed: Boolean(clip.transcript_reviewed),
       featured: Boolean(clip.featured),
       featured_at: clip.featured_at || "",
+      segments: Array.isArray(clip.segments) ? clip.segments : [],
       audio_public_filename: clip.audio_public_filename || "",
     })),
   };
@@ -1465,6 +1510,7 @@ function normalizeLivePayload(payload) {
       transcript_reviewed: Boolean(clip.transcript_reviewed),
       featured: Boolean(clip.featured),
       featured_at: clip.featured_at || "",
+      segments: Array.isArray(clip.segments) ? clip.segments : [],
       playback_url: clip.playback_url || "",
       playback_expires_in_seconds: clip.playback_expires_in_seconds,
       playback_issued_at_ms: Date.now(),
@@ -2622,6 +2668,9 @@ function enabledTabName(name) {
   if (name === "map" && !aisDashboardEnabled) {
     return "clips";
   }
+  if (name === "sonicWake" && !sonicWakeDashboardEnabled) {
+    return "clips";
+  }
   return name;
 }
 
@@ -2636,7 +2685,7 @@ function activateTab(name, { updateRoute = true, replaceRoute = false } = {}) {
     panel.classList.toggle("is-active", active);
     panel.hidden = !active;
   });
-  refreshButton.hidden = !["clips", "map", "performance"].includes(name);
+  refreshButton.hidden = !["clips", "map", "sonicWake", "performance"].includes(name);
   if (name === "live") {
     if (liveAudio.paused || !liveAudio.src) {
       prepareLiveAudio();
@@ -2658,6 +2707,9 @@ function activateTab(name, { updateRoute = true, replaceRoute = false } = {}) {
   }
   if (name === "map") {
     loadAndRenderMap({ showLoading: !mapPayloadLoaded });
+  }
+  if (name === "sonicWake") {
+    loadAndRenderSonicWake({ showLoading: !sonicWakePayloadLoaded });
   }
   if (name === "performance") {
     loadAndRenderPerformance({ showLoading: !performancePayloadLoaded });
@@ -2702,6 +2754,415 @@ function renderAisCatcherFrame() {
   if (aisFallbackLink) {
     aisFallbackLink.href = aisCatcherFallbackUrl;
   }
+}
+
+async function loadAndRenderSonicWake({ showLoading = true } = {}) {
+  if (!sonicWakeStatus || !sonicWakeMap || !sonicWakeSummary || !sonicWakeMatches) {
+    return;
+  }
+  if (showLoading || !sonicWakePayloadLoaded) {
+    sonicWakeStatus.textContent = "Comparing AIS names with opening audio...";
+  }
+  const payload = await loadSonicWakePayload();
+  sonicWakePayloadLoaded = true;
+  latestSonicWakePayload = payload;
+  renderSonicWakeDashboard(payload);
+}
+
+async function loadSonicWakePayload() {
+  const [clipPayload, aisPayload] = await Promise.all([
+    loadSonicWakeClips(),
+    loadSonicWakeAisSnapshot(),
+  ]);
+  const clips = Array.isArray(clipPayload.clips) ? clipPayload.clips : [];
+  const vessels = normalizeSonicWakeVessels(aisPayload);
+  const matches = buildSonicWakeMatches(clips, vessels);
+  return {
+    clips,
+    vessels,
+    matches,
+    generated_at: new Date().toISOString(),
+    ais_generated_at: aisPayloadGeneratedAt(aisPayload),
+    clip_source: clipPayload.source || "unknown",
+  };
+}
+
+async function loadSonicWakeClips() {
+  try {
+    return normalizeLivePayload(await fetchJsonWithTimeout(sonicWakeClipUrl, { timeoutMs: 5000 }));
+  } catch {
+    return loadPublishedManifest();
+  }
+}
+
+async function loadSonicWakeAisSnapshot() {
+  try {
+    return await fetchJsonWithTimeout(aisSnapshotUrl, { timeoutMs: 4000 });
+  } catch {
+    return { vessels: [] };
+  }
+}
+
+function normalizeSonicWakeVessels(payload) {
+  if (Array.isArray(payload?.dynamic)) {
+    return normalizeAisCatcherVessels(payload);
+  }
+  const vessels = Array.isArray(payload?.vessels) ? payload.vessels : [];
+  return vessels
+    .filter((vessel) => vessel && vessel.name && Number.isFinite(Number(vessel.lat)) && Number.isFinite(Number(vessel.lon)))
+    .map((vessel) => ({
+      name: String(vessel.name || "").trim(),
+      lat: Number(vessel.lat),
+      lon: Number(vessel.lon),
+      type: vessel.type || vessel.vessel_type || "",
+      speed_knots: vessel.speed_knots,
+      course_degrees: vessel.course_degrees,
+      last_seen: vessel.last_seen || vessel.observed_at || "",
+    }))
+    .filter((vessel) => vessel.name);
+}
+
+function normalizeAisCatcherVessels(payload) {
+  const staticByMmsi = new Map(
+    (Array.isArray(payload?.static) ? payload.static : [])
+      .filter((row) => Array.isArray(row) && row[0] !== undefined)
+      .map((row) => [String(row[0]), row]),
+  );
+  return (Array.isArray(payload?.dynamic) ? payload.dynamic : [])
+    .filter((row) => Array.isArray(row) && row.length >= 3)
+    .map((row) => {
+      const mmsi = String(row[0] || "");
+      const staticRow = staticByMmsi.get(mmsi) || [];
+      const name = String(staticRow[1] || "").trim();
+      return {
+        mmsi,
+        name: name || `MMSI ${mmsi}`,
+        lat: Number(row[1]),
+        lon: Number(row[2]),
+        type: staticRow[4] !== undefined && staticRow[4] !== null ? String(staticRow[4]) : "",
+        speed_knots: row[7],
+        course_degrees: row[6],
+        last_seen: epochSecondsToIso(row[13]),
+      };
+    })
+    .filter((vessel) => vessel.name && Number.isFinite(vessel.lat) && Number.isFinite(vessel.lon));
+}
+
+function aisPayloadGeneratedAt(payload) {
+  return payload?.generated_at || payload?.updated_at || epochSecondsToIso(payload?.time) || null;
+}
+
+function epochSecondsToIso(value) {
+  const seconds = Number(value);
+  if (!Number.isFinite(seconds) || seconds <= 0) {
+    return "";
+  }
+  return new Date(seconds * 1000).toISOString();
+}
+
+function buildSonicWakeMatches(clips, vessels) {
+  const matches = [];
+  const namedVessels = vessels.filter((vessel) => vesselNameTokens(vessel.name).length);
+  for (const clip of clips) {
+    const opening = openingTranscriptForClip(clip);
+    if (!opening) {
+      continue;
+    }
+    for (const vessel of namedVessels) {
+      const mention = clipMentionsVessel({ ...clip, opening_transcript: opening }, vessel);
+      if (!mention) {
+        continue;
+      }
+      matches.push({
+        id: `${clip.id || clip.started_at}-${vessel.name}`,
+        vessel,
+        clip,
+        opening,
+        score: mention.score,
+        mode: mention.mode,
+      });
+    }
+  }
+  return matches
+    .sort((left, right) => {
+      const timeDelta = new Date(right.clip.started_at || 0).getTime() - new Date(left.clip.started_at || 0).getTime();
+      if (timeDelta) {
+        return timeDelta;
+      }
+      return right.score - left.score;
+    })
+    .slice(0, sonicWakeMaxMatches);
+}
+
+function openingTranscriptForClip(clip) {
+  const segments = Array.isArray(clip?.segments) ? clip.segments : [];
+  const openingSegments = segments.filter((segment, index) => {
+    const start = segmentRelativeStartSeconds(segment, clip);
+    const end = segmentRelativeEndSeconds(segment, clip, start);
+    if (start === null && end === null) {
+      return index < 2;
+    }
+    return (
+      (start !== null && start <= sonicWakeOpeningWindowSeconds) ||
+      (end !== null && end <= sonicWakeOpeningWindowSeconds)
+    );
+  });
+  const segmentText = openingSegments
+    .map((segment) => String(segment.text || "").trim())
+    .filter(Boolean)
+    .join(" ")
+    .trim();
+  if (segmentText) {
+    return segmentText;
+  }
+  return String(clip?.transcript_public || clip?.transcript || "")
+    .trim()
+    .slice(0, 220);
+}
+
+function segmentRelativeStartSeconds(segment, clip) {
+  if (segment.relative_start_seconds !== undefined) {
+    const seconds = Number(segment.relative_start_seconds);
+    return Number.isFinite(seconds) ? seconds : null;
+  }
+  if (!segment.started_at || !clip?.started_at) {
+    return null;
+  }
+  const segmentStart = Date.parse(segment.started_at);
+  const clipStart = Date.parse(clip.started_at);
+  if (!Number.isFinite(segmentStart) || !Number.isFinite(clipStart)) {
+    return null;
+  }
+  return Math.max(0, (segmentStart - clipStart) / 1000);
+}
+
+function segmentRelativeEndSeconds(segment, clip, fallbackStart) {
+  if (segment.relative_end_seconds !== undefined) {
+    const seconds = Number(segment.relative_end_seconds);
+    return Number.isFinite(seconds) ? seconds : fallbackStart;
+  }
+  if (!segment.ended_at || !clip?.started_at) {
+    return fallbackStart;
+  }
+  const segmentEnd = Date.parse(segment.ended_at);
+  const clipStart = Date.parse(clip.started_at);
+  if (!Number.isFinite(segmentEnd) || !Number.isFinite(clipStart)) {
+    return fallbackStart;
+  }
+  return Math.max(0, (segmentEnd - clipStart) / 1000);
+}
+
+function clipMentionsVessel(clip, vessel) {
+  const opening = normalizeVesselNameForMatch(clip.opening_transcript || openingTranscriptForClip(clip));
+  const vesselName = normalizeVesselNameForMatch(vessel?.name || "");
+  if (!opening || !vesselName) {
+    return null;
+  }
+  if (opening.includes(vesselName)) {
+    return { score: 1, mode: "exact phrase" };
+  }
+  const tokens = vesselNameTokens(vesselName);
+  if (!tokens.length) {
+    return null;
+  }
+  const matchedTokens = tokens.filter((token) => opening.split(" ").includes(token));
+  if (matchedTokens.length === tokens.length) {
+    return { score: Math.max(0.72, matchedTokens.length / Math.max(tokens.length, 1)), mode: "name tokens" };
+  }
+  return null;
+}
+
+function vesselNameTokens(name) {
+  return normalizeVesselNameForMatch(name)
+    .split(" ")
+    .map((token) => token.trim())
+    .filter(
+      (token) =>
+        token.length >= 3 &&
+        !sonicWakeVesselTokenStopwords.has(token) &&
+        !/^\d+$/.test(token),
+    );
+}
+
+function normalizeVesselNameForMatch(value) {
+  return String(value || "")
+    .normalize("NFKD")
+    .replace(/[^\w\s'-]/g, " ")
+    .replace(/\b(?:M\s*\/\s*V|S\s*\/\s*V|T\s*\/\s*T)\b/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toUpperCase();
+}
+
+function renderSonicWakeDashboard(payload) {
+  const vessels = payload.vessels || [];
+  const matches = payload.matches || [];
+  sonicWakeStatus.textContent = matches.length
+    ? `${matches.length} AIS/audio ${matches.length === 1 ? "link" : "links"} in the first 5 seconds`
+    : `Scanning ${vessels.length} AIS ${vessels.length === 1 ? "target" : "targets"}`;
+  renderSonicWakeSummary(payload);
+  renderSonicWakeMap(vessels, matches);
+  renderSonicWakeMatchList(matches, payload.clips || []);
+}
+
+function renderSonicWakeSummary(payload) {
+  const items = [
+    ["AIS targets", String((payload.vessels || []).length)],
+    ["Audio clips", String((payload.clips || []).length)],
+    ["Name links", String((payload.matches || []).length)],
+  ];
+  const generated = document.createElement("p");
+  generated.className = "sonic-wake-caption";
+  generated.textContent = payload.ais_generated_at
+    ? `AIS snapshot ${formatRelativeAge(payload.ais_generated_at)}; matching against each clip's first 5 seconds.`
+    : "AIS snapshot unavailable; showing the audio side until the receiver publishes again.";
+
+  sonicWakeSummary.replaceChildren(
+    ...items.map(([label, value]) => {
+      const card = document.createElement("div");
+      card.className = "sonic-wake-stat";
+      const strong = document.createElement("strong");
+      strong.textContent = value;
+      const span = document.createElement("span");
+      span.textContent = label;
+      card.append(strong, span);
+      return card;
+    }),
+    generated,
+  );
+}
+
+function renderSonicWakeMap(vessels, matches) {
+  const stage = document.createElement("div");
+  stage.className = "sonic-wake-chart";
+
+  const water = document.createElement("div");
+  water.className = "sonic-wake-water";
+  stage.append(water);
+
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.classList.add("sonic-wake-links");
+  svg.setAttribute("viewBox", "0 0 100 100");
+  svg.setAttribute("aria-hidden", "true");
+  const matchByVessel = new Map(matches.map((match) => [match.vessel.name, match]));
+  matches.forEach((match, index) => {
+    const position = sonicWakePositionForVessel(match.vessel);
+    const railY = sonicWakeRailY(index, matches.length);
+    const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+    line.setAttribute("x1", String(position.x));
+    line.setAttribute("y1", String(position.y));
+    line.setAttribute("x2", "88");
+    line.setAttribute("y2", String(railY));
+    line.setAttribute("style", `--channel-color: ${channelColorForChannel(match.clip.channel)}`);
+    svg.append(line);
+  });
+  stage.append(svg);
+
+  for (const vessel of vessels.slice(0, 60)) {
+    const position = sonicWakePositionForVessel(vessel);
+    const marker = document.createElement("div");
+    marker.className = "sonic-wake-vessel";
+    if (matchByVessel.has(vessel.name)) {
+      marker.classList.add("is-linked");
+    }
+    marker.style.setProperty("--x", `${position.x}%`);
+    marker.style.setProperty("--y", `${position.y}%`);
+    marker.title = vessel.name;
+    const dot = document.createElement("span");
+    dot.className = "sonic-wake-vessel-dot";
+    const label = document.createElement("span");
+    label.className = "sonic-wake-vessel-label";
+    label.textContent = vessel.name;
+    marker.append(dot, label);
+    stage.append(marker);
+  }
+
+  matches.forEach((match, index) => {
+    const rail = document.createElement("button");
+    rail.className = "sonic-wake-link";
+    rail.type = "button";
+    rail.style.setProperty("--channel-color", channelColorForChannel(match.clip.channel));
+    rail.style.setProperty("--y", `${sonicWakeRailY(index, matches.length)}%`);
+    rail.textContent = channelLabel(match.clip.channel).replace("VHF ", "");
+    rail.addEventListener("click", () => {
+      document.querySelector(`[data-sonic-wake-match="${CSS.escape(match.id)}"]`)?.scrollIntoView({
+        behavior: "smooth",
+        block: "center",
+      });
+    });
+    stage.append(rail);
+  });
+
+  if (!vessels.length) {
+    const empty = document.createElement("p");
+    empty.className = "sonic-wake-empty-map";
+    empty.textContent = "Waiting on the local AIS snapshot.";
+    stage.append(empty);
+  }
+
+  sonicWakeMap.replaceChildren(stage);
+}
+
+function renderSonicWakeMatchList(matches, clips) {
+  if (!matches.length) {
+    const empty = document.createElement("div");
+    empty.className = "empty sonic-wake-empty";
+    empty.textContent = clips.length
+      ? "No current AIS vessel name appears in the opening seconds yet. Try refresh after the next busy traffic burst."
+      : "No recent playable clips are available for matching yet.";
+    sonicWakeMatches.replaceChildren(empty);
+    return;
+  }
+  sonicWakeMatches.replaceChildren(...matches.map(renderSonicWakeCard));
+}
+
+function renderSonicWakeCard(match) {
+  const card = document.createElement("article");
+  card.className = "sonic-wake-card";
+  card.dataset.sonicWakeMatch = match.id;
+  card.style.setProperty("--channel-color", channelColorForChannel(match.clip.channel));
+
+  const heading = document.createElement("div");
+  heading.className = "sonic-wake-card-heading";
+  const title = document.createElement("h3");
+  title.textContent = match.vessel.name;
+  const score = document.createElement("span");
+  score.className = "pill sonic-wake-score";
+  score.textContent = match.mode;
+  heading.append(title, score);
+
+  const meta = document.createElement("p");
+  meta.className = "entity-meta";
+  meta.textContent = `${channelLabel(match.clip.channel)} · ${formatDateTime(match.clip.started_at)}`;
+
+  const quote = document.createElement("blockquote");
+  quote.textContent = match.opening;
+
+  card.append(heading, meta, quote);
+  const player = renderExamplePlayer(match.clip);
+  if (player) {
+    card.append(player);
+  }
+  return card;
+}
+
+function sonicWakePositionForVessel(vessel) {
+  const lonRange = sonicWakeBounds.maxLon - sonicWakeBounds.minLon;
+  const latRange = sonicWakeBounds.maxLat - sonicWakeBounds.minLat;
+  const x = ((Number(vessel.lon) - sonicWakeBounds.minLon) / lonRange) * 100;
+  const y = (1 - (Number(vessel.lat) - sonicWakeBounds.minLat) / latRange) * 100;
+  return {
+    x: Math.min(96, Math.max(4, x)),
+    y: Math.min(94, Math.max(6, y)),
+  };
+}
+
+function sonicWakeRailY(index, total) {
+  if (total <= 1) {
+    return 50;
+  }
+  const step = 78 / Math.max(total - 1, 1);
+  return 11 + index * step;
 }
 
 function renderLanguageDashboard(payload) {

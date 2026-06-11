@@ -28,6 +28,9 @@ const server = createServer(async (request, response) => {
     if (url.pathname === "/api/analysis/lexical") {
       return sendJson(response, lexicalPayload());
     }
+    if (url.pathname === "/ais-catcher/api/ships_array.json") {
+      return sendJson(response, aisSnapshotPayload());
+    }
     if (url.pathname === "/api/clips/audio") {
       return sendBytes(response, wavSilence(), "audio/wav");
     }
@@ -156,6 +159,26 @@ try {
       devClipFeatureState.correctionOpen
     ) {
       throw new Error(`dev clip review star action is not visible without transcript editing: ${JSON.stringify(devClipFeatureState)}`);
+    }
+    await page.getByRole("button", { name: "Sonic Wake" }).click();
+    await page.locator(".sonic-wake-card").first().waitFor({ state: "visible", timeout: 10000 });
+    const sonicWakeState = await page.evaluate(() => ({
+      status: document.querySelector("#sonic-wake-status")?.textContent || "",
+      vessel: document.querySelector(".sonic-wake-card h3")?.textContent || "",
+      quote: document.querySelector(".sonic-wake-card blockquote")?.textContent || "",
+      markerCount: document.querySelectorAll(".sonic-wake-vessel").length,
+      linkedMarkerCount: document.querySelectorAll(".sonic-wake-vessel.is-linked").length,
+      audioCount: document.querySelectorAll(".sonic-wake-card audio").length,
+    }));
+    if (
+      !sonicWakeState.status.includes("AIS/audio") ||
+      sonicWakeState.vessel !== "TUG OSPREY" ||
+      !sonicWakeState.quote.includes("Tug Osprey") ||
+      sonicWakeState.markerCount < 1 ||
+      sonicWakeState.linkedMarkerCount < 1 ||
+      sonicWakeState.audioCount < 1
+    ) {
+      throw new Error(`sonic wake did not connect AIS vessels to opening audio: ${JSON.stringify(sonicWakeState)}`);
     }
     await page.getByRole("button", { name: "Live Monitor" }).click();
     const liveSelectorState = await page.evaluate(() => ({
@@ -1166,9 +1189,119 @@ function recentClip(index, channel = "14") {
     duration_seconds: 15,
     transcript: `Smoke clip ${index + 1}`,
     transcript_public: `Smoke clip ${index + 1}`,
+    segments:
+      index === 0
+        ? [
+            {
+              text: "Tug Osprey, Seattle Traffic, smoke clip 1 opening check.",
+              relative_start_seconds: 0,
+              relative_end_seconds: 4.2,
+            },
+            {
+              text: "Standing by on one four.",
+              relative_start_seconds: 6,
+              relative_end_seconds: 10,
+            },
+          ]
+        : [],
     featured: featuredClipIndexes.has(index),
     featured_at: featuredClipIndexes.has(index) ? "2026-06-01T12:00:00Z" : null,
     playback_url: "",
+  };
+}
+
+function aisSnapshotPayload() {
+  return {
+    count: 2,
+    time: 1780257602,
+    timeout: 1800,
+    station: { lat: 47.619015, lon: -122.359535, mmsi: 0 },
+    dynamic: [
+      [
+        367000111,
+        47.6028,
+        -122.3449,
+        1.2,
+        31,
+        12,
+        12,
+        5.4,
+        0,
+        -8.1,
+        1.2,
+        12,
+        42,
+        1780257601,
+        1,
+        1,
+        20673,
+        null,
+        123,
+        1,
+        4,
+        "US",
+      ],
+      [
+        367000222,
+        47.621,
+        -122.355,
+        0.2,
+        200,
+        250,
+        250,
+        12.2,
+        0,
+        -6.4,
+        2.2,
+        14,
+        42,
+        1780257601,
+        1,
+        1,
+        20673,
+        null,
+        124,
+        1,
+        4,
+        "US",
+      ],
+    ],
+    static: [
+      [
+        367000111,
+        "TUG OSPREY",
+        "WDE1111",
+        "SEATTLE",
+        52,
+        null,
+        8,
+        22,
+        4,
+        4,
+        null,
+        1,
+        1,
+        0,
+        0,
+      ],
+      [
+        367000222,
+        "WALLA WALLA",
+        "WDE2222",
+        "SEATTLE",
+        60,
+        null,
+        12,
+        80,
+        8,
+        8,
+        null,
+        1,
+        1,
+        0,
+        0,
+      ],
+    ],
   };
 }
 

@@ -31,6 +31,9 @@
         <button class="tab" id="tab-map" type="button" data-tab="map" hidden>
           Map
         </button>
+        <button class="tab" id="tab-sonic-wake" type="button" data-tab="sonicWake" hidden>
+          Sonic Wake
+        </button>
         <button class="tab" id="tab-language" type="button" data-tab="language" hidden>
           Analysis
         </button>
@@ -193,6 +196,23 @@
         </p>
       </section>
 
+      <section class="tab-panel" id="panel-sonic-wake" aria-labelledby="tab-sonic-wake" hidden>
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Audio x AIS</p>
+            <h2>Sonic Wake</h2>
+          </div>
+          <p id="sonic-wake-status" class="status-text" aria-live="polite">Listening for vessel names...</p>
+        </div>
+        <section class="sonic-wake-panel" aria-label="AIS vessels mentioned in opening radio audio">
+          <div id="sonic-wake-map" class="sonic-wake-stage"></div>
+          <div class="sonic-wake-sidecar">
+            <div id="sonic-wake-summary" class="sonic-wake-summary"></div>
+            <div id="sonic-wake-matches" class="sonic-wake-matches"></div>
+          </div>
+        </section>
+      </section>
+
       <section class="tab-panel" id="panel-language" aria-labelledby="tab-language" hidden>
         <div class="section-heading">
           <div>
@@ -278,6 +298,6 @@
 
     </main>
 
-    <script src="/assets/app.js?v=20260611-daisy-ack" type="module"></script>
+    <script src="/assets/app.js?v=20260610-sonic-wake" type="module"></script>
   </body>
 </html>

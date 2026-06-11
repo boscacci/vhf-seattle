@@ -155,7 +155,7 @@ h3 {
   top: 0;
   z-index: 2;
   display: grid;
-  grid-template-columns: repeat(7, auto) 1fr;
+  grid-template-columns: repeat(8, auto) 1fr;
   gap: 8px;
   align-items: center;
   margin: 0 0 18px;
@@ -1551,6 +1551,225 @@ audio {
   line-height: 1.5;
 }
 
+.sonic-wake-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1.36fr) minmax(300px, 0.7fr);
+  gap: 14px;
+  align-items: stretch;
+}
+
+.sonic-wake-stage,
+.sonic-wake-sidecar,
+.sonic-wake-card {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+
+.sonic-wake-stage {
+  min-height: min(72vh, 720px);
+  overflow: hidden;
+}
+
+.sonic-wake-chart {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: min(72vh, 720px);
+  overflow: hidden;
+  background:
+    linear-gradient(90deg, rgba(106, 184, 255, 0.09) 1px, transparent 1px),
+    linear-gradient(180deg, rgba(64, 224, 191, 0.08) 1px, transparent 1px),
+    radial-gradient(ellipse at 16% 30%, rgba(240, 184, 90, 0.12), transparent 34%),
+    linear-gradient(145deg, #07110f 0%, #0c1b21 48%, #10231d 100%);
+  background-size: 13% 13%, 13% 13%, auto, auto;
+}
+
+.sonic-wake-water {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(118deg, transparent 0 26%, rgba(106, 184, 255, 0.08) 26% 27%, transparent 27% 100%),
+    linear-gradient(24deg, transparent 0 58%, rgba(64, 224, 191, 0.1) 58% 59%, transparent 59% 100%);
+  opacity: 0.78;
+}
+
+.sonic-wake-links {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.sonic-wake-links line {
+  stroke: var(--channel-color, var(--teal));
+  stroke-width: 0.46;
+  stroke-dasharray: 1.4 1.8;
+  stroke-linecap: round;
+  opacity: 0.78;
+  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--channel-color, var(--teal)), transparent 30%));
+}
+
+.sonic-wake-vessel {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  display: inline-flex;
+  align-items: center;
+  max-width: min(240px, 42%);
+  gap: 7px;
+  color: var(--muted);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.sonic-wake-vessel-dot {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 auto;
+  border: 1px solid rgba(242, 247, 244, 0.64);
+  border-radius: 999px;
+  background: #d8f7ef;
+  box-shadow: 0 0 14px rgba(106, 184, 255, 0.42);
+}
+
+.sonic-wake-vessel-label {
+  min-width: 0;
+  padding: 3px 6px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 6px;
+  background: rgba(7, 17, 15, 0.62);
+  font-size: 0.68rem;
+  font-weight: 850;
+  line-height: 1.1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.sonic-wake-vessel.is-linked {
+  color: var(--ink);
+  z-index: 2;
+}
+
+.sonic-wake-vessel.is-linked .sonic-wake-vessel-dot {
+  background: var(--amber);
+  box-shadow:
+    0 0 0 4px rgba(240, 184, 90, 0.12),
+    0 0 22px rgba(240, 184, 90, 0.78);
+}
+
+.sonic-wake-link {
+  position: absolute;
+  top: var(--y);
+  right: 5%;
+  max-width: 22%;
+  min-height: 30px;
+  padding: 5px 8px;
+  border-color: color-mix(in srgb, var(--channel-color), transparent 36%);
+  color: #06110f;
+  background: var(--channel-color);
+  font-size: 0.72rem;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+  transform: translateY(-50%);
+}
+
+.sonic-wake-empty-map {
+  position: absolute;
+  inset: auto 16px 16px;
+  margin: 0;
+  color: var(--muted);
+  font-weight: 800;
+}
+
+.sonic-wake-sidecar {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  padding: 12px;
+}
+
+.sonic-wake-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.sonic-wake-stat {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--panel-strong), var(--bg) 10%);
+}
+
+.sonic-wake-stat strong {
+  color: var(--ink);
+  font-size: 1.15rem;
+  line-height: 1;
+}
+
+.sonic-wake-stat span,
+.sonic-wake-caption {
+  color: var(--muted);
+  font-size: 0.74rem;
+  font-weight: 800;
+  line-height: 1.35;
+}
+
+.sonic-wake-caption {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.sonic-wake-matches {
+  display: grid;
+  gap: 10px;
+}
+
+.sonic-wake-card {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border-color: color-mix(in srgb, var(--channel-color, var(--teal)) 42%, var(--line));
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--channel-color, var(--teal)) 13%, transparent), transparent 48%),
+    var(--panel-strong);
+}
+
+.sonic-wake-card-heading {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.sonic-wake-card blockquote {
+  margin: 0;
+  padding-left: 10px;
+  border-left: 3px solid var(--channel-color, var(--teal));
+  color: #edf7f4;
+  line-height: 1.45;
+}
+
+.sonic-wake-score {
+  flex: 0 0 auto;
+  color: #06110f;
+  border-color: transparent;
+  background: var(--channel-color, var(--teal));
+}
+
+.sonic-wake-empty {
+  box-shadow: none;
+}
+
 .about-panel {
   display: grid;
   gap: 16px;
@@ -2153,6 +2372,7 @@ audio {
   .hero,
   .clip-list,
   .live-grid,
+  .sonic-wake-panel,
   .language-grid,
   .performance-host-grid,
   .about-grid,

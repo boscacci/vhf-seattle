@@ -979,6 +979,8 @@ def create_app(
     @app.get("/ais/", include_in_schema=False)
     @app.get("/map", include_in_schema=False)
     @app.get("/map/", include_in_schema=False)
+    @app.get("/sonic-wake", include_in_schema=False)
+    @app.get("/sonic-wake/", include_in_schema=False)
     @app.get("/analysis", include_in_schema=False)
     @app.get("/analysis/", include_in_schema=False)
     @app.get("/about", include_in_schema=False)
