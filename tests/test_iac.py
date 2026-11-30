@@ -420,7 +420,9 @@ def test_opentofu_defines_cost_budget_and_anomaly_alerts() -> None:
     )
     assert 'key           = "ANOMALY_TOTAL_IMPACT_ABSOLUTE"' in subscription
     assert 'values        = ["3"]' in subscription
-    assert 'type    = "SNS"' in subscription
+    assert 'type    = "EMAIL"' in subscription
+    assert 'frequency        = "DAILY"' in subscription
+    assert "jsondecode(data.aws_cloudcontrolapi_resource.operator_email.properties).Endpoint" in subscription
     assert 'identifiers = ["budgets.amazonaws.com"]' in monitoring_tf
     assert 'identifiers = ["costalerts.amazonaws.com"]' in monitoring_tf
 
