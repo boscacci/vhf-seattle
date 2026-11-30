@@ -126,6 +126,18 @@ automatically allocate historical untagged charges. To roll back the budget scop
 revert its `cost_filter` block and inspect a targeted OpenTofu plan before applying;
 the bootstrap tags can remain because they improve project attribution.
 
+The separate $3 anomaly alert covers the whole AWS account. AWS sends the
+designated operator a daily summary of qualifying anomalies from the previous
+day. Open **View in Anomaly Detection**, then **View in Cost Explorer** and
+group by usage type and region. Check whether the responsible project owner
+expected the usage before changing a running resource. The recipient comes
+from the existing operator email subscription. If it is replaced, update the
+subscription identifier in monitoring.tf. Leave the shared SNS subscription
+active for budget and service-health alerts.
+
+Run `scripts/reconcile_cost_email.sh plan` to inspect the scope and
+`scripts/reconcile_cost_email.sh apply` to apply the verified billing change.
+
 ## Production freshness alerts
 
 The production monitor reads `public_manifest.json` directly from the private

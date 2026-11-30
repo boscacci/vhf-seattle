@@ -329,9 +329,22 @@ resource "aws_ce_anomaly_monitor" "services" {
   })
 }
 
+# Read the existing operator's address privately from their confirmed SNS subscription.
+data "aws_cloudcontrolapi_resource" "operator_email" {
+  type_name  = "AWS::SNS::Subscription"
+  identifier = "${aws_sns_topic.prod_clip_freshness_alerts.arn}:101d3c64-f57a-452e-8db8-0002ec797cb9"
+
+  lifecycle {
+    postcondition {
+      condition     = jsondecode(self.properties).Protocol == "email" && jsondecode(self.properties).TopicArn == aws_sns_topic.prod_clip_freshness_alerts.arn
+      error_message = "The designated operator must have an email subscription on the operator alert topic."
+    }
+  }
+}
+
 resource "aws_ce_anomaly_subscription" "service_alerts" {
   name             = "${var.project_name}-service-cost-alerts"
-  frequency        = "IMMEDIATE"
+  frequency        = "DAILY"
   monitor_arn_list = [aws_ce_anomaly_monitor.services.arn]
 
   threshold_expression {
@@ -343,8 +356,8 @@ resource "aws_ce_anomaly_subscription" "service_alerts" {
   }
 
   subscriber {
-    type    = "SNS"
-    address = aws_sns_topic.prod_clip_freshness_alerts.arn
+    type    = "EMAIL"
+    address = sensitive(jsondecode(data.aws_cloudcontrolapi_resource.operator_email.properties).Endpoint)
   }
 
   tags = merge(local.common_tags, {
