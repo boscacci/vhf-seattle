@@ -953,7 +953,7 @@ def test_public_site_cache_busts_app_module() -> None:
         in index_html
     )
     assert (
-        '<link rel="stylesheet" href="/assets/styles.css?v=20261012-asr-feedback-v1" />'
+        '<link rel="stylesheet" href="/assets/styles.css?v=20261208-visitor-analytics-v1" />'
         in index_html
     )
     assert '<script src="/assets/app.js" type="module"></script>' not in index_html
