@@ -20,7 +20,8 @@ license and notice accompany it under `public-site/assets/vendor/`.
 On the Optiplex, run `scripts/release_visitor_analytics.sh dev` from the clean,
 reviewed default-branch commit. It deploys the dedicated CloudFormation stack,
 activates the immutable site artifact on dev, and verifies accepted RUM events
-with Chromium. When resolving the intake hostname through a DNS blocklist,
+with Chromium. Playback checks use an audio fixture in the smoke browser.
+When resolving the intake hostname through a DNS blocklist,
 the smoke runner accepts a verified AWS intake IP via
 `TALKINGBOATS_RUM_SMOKE_ENDPOINT_IP` for its browser only.
 
