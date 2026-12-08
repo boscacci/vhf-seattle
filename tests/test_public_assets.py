@@ -418,7 +418,7 @@ def test_public_shell_uses_current_shared_asset_cache_key() -> None:
 
     assert style_version is not None
     assert script_version is not None
-    assert style_version.group(1) == "20261012-asr-feedback-v1"
+    assert style_version.group(1) == "20261208-visitor-analytics-v1"
     assert script_version.group(1) == style_version.group(1)
 
 
@@ -949,7 +949,7 @@ def test_public_site_cache_busts_app_module() -> None:
 
     assert '<script src="/assets/app.js?v=' in index_html
     assert (
-        '<script src="/assets/app.js?v=20261012-asr-feedback-v1" type="module"></script>'
+        '<script src="/assets/app.js?v=20261208-visitor-analytics-v1" type="module"></script>'
         in index_html
     )
     assert (

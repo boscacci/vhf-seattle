@@ -1,3 +1,6 @@
+import { createVisitorAnalytics } from "./visitor-analytics.js?v=20261208-visitor-analytics-v1";
+
+const visitorAnalytics = createVisitorAnalytics();
 const clipBatchSize = 24;
 const continuousClipPlaybackGapMs = 2000;
 const publicAppHosts = new Set(["seattleboatradio.com"]);
@@ -432,6 +435,7 @@ let lastRenderedClipTotal = null;
 let selectedLiveChannel = everythingLiveChannel;
 let quietAudioUrl = null;
 let activeTab = initialRouteState.tab;
+let livePlaybackRequested = false;
 let mapPayloadLoaded = false;
 let languagePayloadLoaded = false;
 let performancePayloadLoaded = false;
@@ -737,6 +741,10 @@ window.addEventListener("popstate", () => {
 });
 
 liveAudio.addEventListener("playing", () => {
+  if (livePlaybackRequested && (!isQueuedLiveMode() || currentLiveQueueClip)) {
+    livePlaybackRequested = false;
+    visitorAnalytics.playback("live");
+  }
   liveStatus.textContent = isQueuedLiveMode()
     ? currentLiveQueueClip?.catch_up
       ? "Catching up on recent transmission"
@@ -3121,15 +3129,18 @@ function tabRouteUrl(name) {
 }
 
 function updateTabRoute(name, { replaceRoute = false } = {}) {
-  if (!window.history || typeof window.history.pushState !== "function") {
-    return;
-  }
   const nextUrl = tabRouteUrl(name);
-  if (nextUrl.href === window.location.href) {
-    return;
+  if (typeof window.history?.pushState === "function" && nextUrl.href !== window.location.href) {
+    const method = replaceRoute ? "replaceState" : "pushState";
+    window.history[method]({ tab: name }, "", nextUrl);
   }
-  const method = replaceRoute ? "replaceState" : "pushState";
-  window.history[method]({ tab: name }, "", nextUrl);
+  recordVisitorPage(name);
+}
+
+function recordVisitorPage(name) {
+  const privatePage = /^\/operator(?:\/|$)/.test(window.location.pathname) ||
+    (name === "clips" && clipCollectionFilter === "quarantined");
+  visitorAnalytics.view(privatePage ? null : tabRouteUrl(name).pathname);
 }
 
 function routeMetadataForTab(name) {
@@ -3263,6 +3274,8 @@ function activateTab(
   }
   if (updateRoute) {
     updateTabRoute(name, { replaceRoute });
+  } else {
+    recordVisitorPage(name);
   }
   if (shouldScrollToTab) {
     scrollTabViewToTop();
@@ -4500,7 +4513,7 @@ function renderExamplePlayer(example) {
       audio.pause();
       return;
     }
-    await playAudio();
+    if (await playAudio()) visitorAnalytics.playback("recorded");
   });
 
   audio.addEventListener("loadedmetadata", () => {
@@ -5411,6 +5424,7 @@ function prepareLiveAudio() {
 }
 
 function closeLiveAudioStream() {
+  livePlaybackRequested = false;
   clearTimeout(liveRetryTimer);
   liveRetryTimer = null;
   stopEverythingQueue({ clearQueue: true });
@@ -5443,6 +5457,7 @@ function setLivePlayButton(mode) {
 }
 
 function pauseLivePlayback() {
+  livePlaybackRequested = false;
   if (isQueuedLiveMode()) {
     stopEverythingQueue({ clearQueue: true });
     liveAudio.loop = false;
@@ -5462,6 +5477,7 @@ function toggleLivePlayback() {
     pauseLivePlayback();
     return;
   }
+  livePlaybackRequested = true;
   connectLive();
 }
 
@@ -5487,6 +5503,7 @@ async function connectLive() {
     liveAudio.muted = false;
     await liveAudio.play();
   } catch {
+    livePlaybackRequested = false;
     liveAudio.muted = true;
     setLivePlayButton("play");
     liveStatus.textContent = "Press play";

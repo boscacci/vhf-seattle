@@ -42,6 +42,8 @@ record_dir="${release_base}/${environment}/${release_commit}"
 install -d -m 0755 "${record_dir}"
 
 if [[ "${environment}" == "dev" ]]; then
+  exec 8>"${release_base}/dev/.apply.lock"
+  flock -w 30 8
   current_link="${release_base}/dev/current"
   next_link="${release_base}/dev/current.next"
   drop_in_target="${TALKINGBOATS_PERFORMANCE_DEV_DROP_IN_PATH:-${HOME}/.config/systemd/user/talkingboats-live-radio-proxy.service.d/zzz-ci-performance-release.conf}"
@@ -57,6 +59,12 @@ if [[ "${environment}" == "dev" ]]; then
   fi
   if [[ -f "${record_dir}/release-artifact-sha256" ]]; then
     test "$(tr -d '\n' < "${record_dir}/release-artifact-sha256")" = "${artifact_sha256}"
+  fi
+  rum_config="${HOME}/.local/state/talkingboats/visitor-analytics-dev.json"
+  rum_asset="${record_dir}/public-site/assets/rum-config.json"
+  if [[ -f "${rum_config}" && -f "${record_dir}/public-site/assets/visitor-analytics.js" ]]; then
+    install -m 0644 -T "${rum_config}" "${rum_asset}.pending"
+    mv -fT "${rum_asset}.pending" "${rum_asset}"
   fi
   install -d -m 0755 "$(dirname "${drop_in_target}")" "${HOME}/.local/state/talkingboats"
   if [[ -f "${drop_in_target}" ]]; then
