@@ -10,6 +10,8 @@ commit="$(git -C "${repo_root}" rev-parse HEAD)"
 [[ -z "$(git -C "${repo_root}" status --porcelain)" ]] || { echo 'Release requires a clean worktree.' >&2; exit 2; }
 candidate_root="${HOME}/.local/share/talkingboats/release-candidates/asr"
 if [[ "${action}" == prod ]]; then
+  [[ "$(git -C "${repo_root}" branch --show-current)" == main ]]
+  git -C "${repo_root}" merge-base --is-ancestor "${commit}" origin/main
   release_tag="${2:?production requires an annotated release tag}"
   approval_file="${3:?production requires the single recorded human approval}"
   [[ "${release_tag}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
@@ -42,7 +44,7 @@ if [[ ! -f "${release_root}/release-commit" ]]; then
 fi
 [[ "$(cat "${release_root}/artifact.sha256")" == "${digest}" ]] || exit 2
 if [[ "${action}" == prod ]]; then
-  "${HOME}/miniforge3/envs/dell/bin/python" "${release_root}/scripts/verify_asr_approval.py" \
+  "${HOME}/miniforge3/envs/dell/bin/python" "${repo_root}/scripts/verify_asr_approval.py" \
     "${approval_file}" "${release_tag}" "${commit}" "${digest}" "${candidate}/dev-smoke.json"
   [[ -f "${HOME}/.config/talkingboats/docktalk-claim" && $(stat -c '%a' "${HOME}/.config/talkingboats/docktalk-claim") == 600 ]] || { echo 'Private DockTalk enrollment file is required.' >&2; exit 2; }
   [[ $(getconf _NPROCESSORS_ONLN) == 8 ]] || { echo 'Continuous six-thread policy requires the eight-core OptiPlex.' >&2; exit 2; }

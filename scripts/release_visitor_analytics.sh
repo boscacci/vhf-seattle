@@ -17,6 +17,8 @@ cd "${root}"
 
 commit="$(git rev-parse HEAD)"
 if [[ "${environment}" == prod ]]; then
+  [[ "$(git branch --show-current)" == main ]]
+  git merge-base --is-ancestor "${commit}" origin/main
   [[ "${tag}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
   [[ "$(git cat-file -t "refs/tags/${tag}")" == tag ]]
   commit="$(git rev-parse "refs/tags/${tag}^{commit}")"
@@ -41,7 +43,7 @@ digest="$(cat "${candidate}/artifact.sha256")"
 [[ "$(sha256sum "${artifact}" | cut -d ' ' -f 1)" == "${digest}" ]]
 tar -xzf "${artifact}" -C "${work}"
 if [[ "${environment}" == prod ]]; then
-  "${HOME}/miniforge3/envs/dell/bin/python" "${work}/scripts/verify_asr_approval.py" \
+  "${HOME}/miniforge3/envs/dell/bin/python" "${root}/scripts/verify_asr_approval.py" \
     "${approval}" "${tag}" "${commit}" "${digest}" "${candidate}/dev-smoke.json"
 fi
 
