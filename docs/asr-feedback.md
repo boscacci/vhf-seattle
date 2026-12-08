@@ -146,6 +146,13 @@ on it. After a human manually smoke-tests dev, record exactly one approval:
 }
 ```
 
+An explicit operator waiver for the exact release uses
+`approval_kind: "explicit_waiver"`, `dev_manually_smoke_tested: false`, and
+`manual_dev_smoke_waived: true`. The `authorization` field captures the
+operator's waiver. The commit, artifact, and automated dev checks still apply.
+Production launchers validate the record from the reviewed main checkout and
+use the tagged artifact for the deployment payload.
+
 Then `scripts/release_asr_feedback.sh prod TAG APPROVAL.json` verifies that record
 and promotes the existing artifact, including shared Pi capture and worker
 changes. It does not rebuild. Generated exports and the correction overlay

@@ -5,36 +5,13 @@ AWS resources separate unless an emergency override is intentional and recorded.
 
 ## Branch Policy
 
-- `dev`: integration branch for `https://dev.seattleboatradio.com`. Use this
-  for normal validation before promotion. Short-lived `codex/*` or `feature/*`
-  branches may deploy to dev while a change is being tested.
-- `main`: production branch for `https://seattleboatradio.com`. Prod deploys
-  should come from `main` only, after dev has been smoke tested.
-
-First-time branch setup, if the remote only has `main`:
-
-```bash
-git fetch origin
-git switch -c dev origin/main
-git push -u origin dev
-```
-
-Normal flow:
-
-```bash
-git switch dev
-git merge --ff-only codex/my-change
-scripts/deploy_public_site.sh dev outputs/public-site
-
-git switch main
-git merge --ff-only dev
-scripts/deploy_public_site.sh prod outputs/public-site
-```
-
-The deploy helper enforces the branch policy by default. It allows dev deploys
-from `dev`, `main`, `codex/*`, or `feature/*`, and allows prod deploys only from
-`main` with a clean worktree. For a deliberate emergency, set
-`TALKINGBOATS_ALLOW_CROSS_ENV_DEPLOY=1` and record why in the operator notes.
+Open short-lived feature and fix branches and merge them into protected `main`
+through pull requests. Each reviewed default-branch commit is a release
+candidate. The checked-in deployment scripts deliver the candidate to
+`https://dev.seattleboatradio.com` for validation. An annotated release tag
+selects that same dev-tested artifact for `https://seattleboatradio.com`.
+Production launchers run from a clean `main` checkout and require the recorded
+release approval or an explicit operator waiver for that release.
 
 Generated public artifacts have a narrower path. The lightweight public clip
 refresh runs every hour, rebuilds `outputs/public-site`, verifies the
@@ -58,7 +35,7 @@ because OpenTofu intentionally keeps those compatibility points.
 
 | Concern | Dev | Prod |
 | --- | --- | --- |
-| Branch | `dev`, `codex/*`, `feature/*` | `main` |
+| Release source | Reviewed `main` commit | Annotated tag on the dev-tested commit |
 | Browser hostname | `dev.seattleboatradio.com` over Tailscale | `seattleboatradio.com` public |
 | Static origin | `dev_public_site_bucket` output | `public_site_bucket` output |
 | Raw audio | `dev_raw_audio_bucket` output | `raw_audio_bucket` output |
