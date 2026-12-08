@@ -32,9 +32,9 @@ default-branch checkout to promote the same tested site artifact. Dev and prod
 resolve their own monitor IDs at deployment. The monitor policy permits only
 event writes with the environment's alias. Treat event volumes as observational
 data because the browser alias is public. To disable collection, remove the
-environment's `assets/rum-config.json` and invalidate that path if served by
-CloudFront. For dev, remove the persistent copy at
-`~/.local/state/talkingboats/visitor-analytics-dev.json` as well.
+production `assets/rum-config.json` and invalidate that path in CloudFront.
+Dev serves the monitor configuration independently of the static shell. To
+disable dev collection, remove `~/.local/state/talkingboats/visitor-analytics-dev.json`.
 
 ## System health and AWS usage
 

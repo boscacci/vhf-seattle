@@ -63,6 +63,11 @@ if [[ "${environment}" == dev ]]; then
   mv -fT "${state}/visitor-analytics-dev.json.pending" "${state}/visitor-analytics-dev.json"
   TALKINGBOATS_RELEASE_COMMIT="${commit}" TALKINGBOATS_RELEASE_SHA256="${digest}" \
     "${work}/scripts/apply_optiplex_performance_release.sh" dev "${work}"
+  if ! curl -fsS --max-time 10 "https://${site}/assets/rum-config.json" >/dev/null; then
+    # The ASR dev drop-in can select a different application release.
+    "${root}/scripts/release_asr_feedback.sh" build
+    "${root}/scripts/release_asr_feedback.sh" dev
+  fi
 else
   "${work}/scripts/deploy_static_shell.sh" prod "${work}/public-site"
 fi

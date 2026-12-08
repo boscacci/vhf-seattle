@@ -60,12 +60,6 @@ if [[ "${environment}" == "dev" ]]; then
   if [[ -f "${record_dir}/release-artifact-sha256" ]]; then
     test "$(tr -d '\n' < "${record_dir}/release-artifact-sha256")" = "${artifact_sha256}"
   fi
-  rum_config="${HOME}/.local/state/talkingboats/visitor-analytics-dev.json"
-  rum_asset="${record_dir}/public-site/assets/rum-config.json"
-  if [[ -f "${rum_config}" && -f "${record_dir}/public-site/assets/visitor-analytics.js" ]]; then
-    install -m 0644 -T "${rum_config}" "${rum_asset}.pending"
-    mv -fT "${rum_asset}.pending" "${rum_asset}"
-  fi
   install -d -m 0755 "$(dirname "${drop_in_target}")" "${HOME}/.local/state/talkingboats"
   if [[ -f "${drop_in_target}" ]]; then
     cp -a "${drop_in_target}" "${prior_drop_in}"
