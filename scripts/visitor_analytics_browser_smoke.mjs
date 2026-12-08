@@ -40,7 +40,7 @@ try {
 
   await page.goto(new URL("/clips/?q=visitor-analytics-smoke-marker", site).href, { waitUntil: "domcontentloaded" });
   if (dev) {
-    await page.locator("#clips .clip-play-button").first().click({ timeout: 15_000 });
+    await page.locator('#clips[aria-busy="false"] .clip-play-button').first().click({ timeout: 15_000 });
     await page.waitForFunction(() => document.querySelector("#clips audio")?.currentTime > 0, null, { timeout: 10_000 });
   }
   await page.locator("#tab-search").click();
