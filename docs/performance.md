@@ -1,5 +1,43 @@
 # Performance Monitoring
 
+## Website traffic
+
+Open [CloudWatch RUM in US West (Oregon)](https://us-west-2.console.aws.amazon.com/cloudwatch/home?region=us-west-2#rum:home)
+and choose `talkingboats-visitor-analytics-dev` or `talkingboats-visitor-analytics-prod`.
+Use **Pages** for page views and **Events** for the `site_open` and `playback_start`
+events. Playback events carry a `kind` of `live` or `recorded`. A site open counts
+one browser document load, including reloads. Analytics uses no cookies or
+persistent browser IDs. CloudWatch retains the events for 30 days. Browsers that
+block the RUM endpoint may be absent from the totals. The CloudFront console
+still has the aggregate request and referrer reports.
+
+The browser sends public route names and playback categories. The AWS SDK also
+supplies browser and device metadata. Full URLs, query text, clip IDs, and
+audio are excluded. Error, HTTP, resource, and replay capture are disabled.
+The pinned AWS RUM slim client is served with an integrity hash. Its original
+license and notice accompany it under `public-site/assets/vendor/`.
+
+On the Optiplex, run `scripts/release_visitor_analytics.sh dev` from the clean,
+reviewed default-branch commit. It deploys the dedicated CloudFormation stack,
+activates the immutable site artifact on dev, and verifies accepted RUM events
+with Chromium. Playback checks use an audio fixture in the smoke browser.
+When resolving the intake hostname through a DNS blocklist,
+the smoke runner accepts a verified AWS intake IP via
+`TALKINGBOATS_RUM_SMOKE_ENDPOINT_IP` for its browser only.
+
+After a human checks dev, use an annotated release tag and the existing one-approval
+record fields documented below. Run
+`scripts/release_visitor_analytics.sh prod <tag> <approval.json>` from a clean
+default-branch checkout to promote the same tested site artifact. Dev and prod
+resolve their own monitor IDs at deployment. The monitor policy permits only
+event writes with the environment's alias. Treat event volumes as observational
+data because the browser alias is public. To disable collection, remove the
+environment's `assets/rum-config.json` and invalidate that path if served by
+CloudFront. For dev, remove the persistent copy at
+`~/.local/state/talkingboats/visitor-analytics-dev.json` as well.
+
+## System health and AWS usage
+
 The public and dev apps expose a **Performance** tab. It reads the sanitized
 `/api/live/performance` host telemetry and the daily `/operations.json` AWS
 snapshot. The public live-radio player remains hidden; Icecast and receiver

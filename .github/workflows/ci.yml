@@ -35,6 +35,8 @@ jobs:
           node-version: 22
       - name: Test
         run: scripts/test_repository.sh
+      - name: Test visitor analytics
+        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/visitor_analytics.test.mjs
       - name: Lint
         run: /home/rob/miniforge3/condabin/conda run --no-capture-output -n dell ruff check .
       - name: Validate deployment scripts

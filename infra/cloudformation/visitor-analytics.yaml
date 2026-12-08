@@ -1,0 +1,53 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Seattle Boat Radio browser traffic analytics
+
+Parameters:
+  Environment:
+    Type: String
+    AllowedValues: [dev, prod]
+
+Mappings:
+  Site:
+    dev:
+      Hostname: dev.seattleboatradio.com
+    prod:
+      Hostname: seattleboatradio.com
+
+Resources:
+  VisitorMonitor:
+    Type: AWS::RUM::AppMonitor
+    Properties:
+      Name: !Ref AWS::StackName
+      Domain: !FindInMap [Site, !Ref Environment, Hostname]
+      AppMonitorConfiguration:
+        AllowCookies: false
+        EnableXRay: false
+        SessionSampleRate: 1
+        Telemetries: []
+      CustomEvents:
+        Status: ENABLED
+      CwLogEnabled: false
+      ResourcePolicy:
+        PolicyDocument: !Sub
+          - |
+            {
+              "Version": "2012-10-17",
+              "Statement": [{
+                "Sid": "AcceptSiteTelemetry",
+                "Effect": "Allow",
+                "Principal": "*",
+                "Action": "rum:PutRumEvents",
+                "Resource": "arn:${AWS::Partition}:rum:${AWS::Region}:${AWS::AccountId}:appmonitor/${AWS::StackName}",
+                "Condition": {"StringEquals": {"rum:alias": "${SiteHostname}"}}
+              }]
+            }
+          - SiteHostname: !FindInMap [Site, !Ref Environment, Hostname]
+      Tags:
+        - {Key: BillingProject, Value: talkingboats}
+        - {Key: Application, Value: elliott-bay-vhf}
+        - {Key: Environment, Value: !Ref Environment}
+        - {Key: ManagedBy, Value: cloudformation}
+
+Outputs:
+  MonitorId:
+    Value: !GetAtt VisitorMonitor.Id

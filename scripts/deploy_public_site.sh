@@ -326,7 +326,7 @@ distribution_id="$(deploy_output_raw "${distribution_output}")"
 fqdn="$(deploy_output_raw "${fqdn_output}")"
 
 echo "Deploying ${site_dir} from ${branch} to ${environment}: https://${fqdn}"
-aws s3 sync "${site_dir}" "s3://${bucket}/" --delete
+aws s3 sync "${site_dir}" "s3://${bucket}/" --delete --exclude 'assets/rum-config.json'
 upload_shell_entrypoint "${site_dir}" "${bucket}"
 upload_crawler_assets "${site_dir}" "${bucket}"
 upload_route_indexes "${site_dir}" "${bucket}"
