@@ -37,6 +37,40 @@ def test_proxy_static_shell_assets_are_not_cached() -> None:
     assert "/api/live/current.mp3" in response.text
 
 
+def test_visitor_analytics_config_is_independent_of_dev_shell_and_validates_output(
+    tmp_path: Path,
+) -> None:
+    shell = tmp_path / "shell"
+    shell.mkdir()
+    config = tmp_path / "rum.json"
+    path = "/assets/rum-config.json"
+    monitor_id = "aabbccdd-1234-4567-9876-001122334455"
+    app = create_app(
+        ProxySettings(
+            tailnet_dev_routes_enabled=True,
+            static_shell_dir=str(shell),
+            visitor_analytics_config_path=str(config),
+        )
+    )
+
+    assert _run(_asgi_get(app, path)).status_code == 404
+    config.write_text('{"monitorId": "bad", "sessionSampleRate": 1}')
+    assert _run(_asgi_get(app, path)).status_code == 404
+    config.write_text(
+        f'{{"monitorId": "{monitor_id}", "sessionSampleRate": 1, "extra": "discarded"}}'
+    )
+    public_app = create_app(
+        ProxySettings(static_shell_dir=str(shell), visitor_analytics_config_path=str(config))
+    )
+    assert _run(_asgi_get(public_app, path)).status_code == 404
+    assert _run(_asgi_get(app, path, headers={"Host": "seattleboatradio.com"})).status_code == 403
+    headers = {"Host": "dev.seattleboatradio.com", "X-TalkingBoats-Tailnet-Dev": "1"}
+    response = _run(_asgi_get(app, path, headers=headers))
+    assert response.status_code == 200
+    assert response.headers["Cache-Control"] == "no-store"
+    assert response.json() == {"monitorId": monitor_id, "sessionSampleRate": 1}
+
+
 def test_proxy_root_serves_clip_console() -> None:
     response = _run(_asgi_get(create_app(ProxySettings()), "/"))
 

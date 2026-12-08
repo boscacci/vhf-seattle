@@ -19,6 +19,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
+from uuid import UUID
 
 import httpx
 import uvicorn
@@ -430,6 +431,7 @@ class ProxySettings:
     performance_persist_history_seconds: int = PERFORMANCE_PERSIST_HISTORY_SECONDS
     performance_history_db_path: str = str(DEFAULT_PERFORMANCE_HISTORY_DB_PATH)
     static_shell_dir: str = str(DEFAULT_STATIC_SHELL_DIR)
+    visitor_analytics_config_path: str | None = None
     public_site_dir: str = str(REPO_ROOT / "outputs/public-site")
     analysis_site_dir: str | None = None
     performance_dev_hosts: tuple[str, ...] = PERFORMANCE_DEV_HOSTS
@@ -526,6 +528,9 @@ class ProxySettings:
                 "TALKINGBOATS_PROXY_STATIC_SHELL_DIR",
                 cls.static_shell_dir,
             ),
+            visitor_analytics_config_path=os.environ.get(
+                "TALKINGBOATS_PROXY_VISITOR_ANALYTICS_CONFIG_PATH",
+            ),
             public_site_dir=os.environ.get(
                 "TALKINGBOATS_PROXY_PUBLIC_SITE_DIR",
                 os.environ.get("TALKINGBOATS_PUBLIC_SITE_DIR", cls.public_site_dir),
@@ -546,6 +551,11 @@ class RetuneResult:
 
 class RetuneRequest(BaseModel):
     id: str = Field(min_length=1, max_length=64)
+
+
+class VisitorAnalyticsConfig(BaseModel):
+    monitorId: UUID
+    sessionSampleRate: float = Field(gt=0, le=1, strict=True)
 
 
 ClientFactory = Callable[[], httpx.AsyncClient]
@@ -869,6 +879,24 @@ def create_app(
         return await _proxy_private_audio(request, settings, client_factory)
 
     if settings.tailnet_dev_routes_enabled:
+
+        @app.get("/assets/rum-config.json", include_in_schema=False)
+        async def visitor_analytics_config(request: Request) -> Response:
+            _require_tailnet_operator(request)
+            if not settings.visitor_analytics_config_path:
+                raise HTTPException(status_code=404, detail="visitor analytics config unavailable")
+            try:
+                path = Path(settings.visitor_analytics_config_path)
+                config = VisitorAnalyticsConfig.model_validate_json(path.read_bytes())
+            except (OSError, ValueError) as exc:
+                raise HTTPException(
+                    status_code=404, detail="visitor analytics config unavailable"
+                ) from exc
+            return Response(
+                config.model_dump_json(),
+                media_type="application/json",
+                headers={"Cache-Control": "no-store"},
+            )
 
         @app.api_route("/api/clips/corrections", methods=["GET", "PUT"])
         async def corrections(request: Request) -> Response:

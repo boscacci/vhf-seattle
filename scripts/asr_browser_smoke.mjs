@@ -257,7 +257,7 @@ try {
     if (url.pathname === "/" || url.pathname === "/clips/" || url.pathname === "/live/") {
       return route.fulfill({ contentType: "text/html", body: await fs.readFile(path.join(root, "public-site/index.html"), "utf8") });
     }
-    if (["/assets/app.js", "/assets/styles.css"].includes(url.pathname)) {
+    if (["/assets/app.js", "/assets/visitor-analytics.js", "/assets/styles.css"].includes(url.pathname)) {
       return route.fulfill({ contentType: url.pathname.endsWith(".js") ? "text/javascript" : "text/css", body: await fs.readFile(path.join(root, "public-site", url.pathname.slice(1)), "utf8") });
     }
     if (url.pathname === "/api/live/channels") return route.fulfill({ json: {
