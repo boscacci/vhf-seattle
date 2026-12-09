@@ -71,6 +71,34 @@ def test_visitor_analytics_config_is_independent_of_dev_shell_and_validates_outp
     assert response.json() == {"monitorId": monitor_id, "sessionSampleRate": 1}
 
 
+def test_visitor_stats_are_available_only_on_the_tailnet_dev_proxy(monkeypatch) -> None:
+    from talkingboats.visitor_stats import VisitorStatsCache
+
+    path = "/api/visitor-stats"
+    snapshot = {
+        "generatedAt": "2026-12-09T02:37:00+00:00",
+        "stale": False,
+        "days": [{"date": "2026-12-09", "pageViews": 5}],
+    }
+    monkeypatch.setattr(VisitorStatsCache, "get", lambda _: snapshot)
+    dev = create_app(ProxySettings(tailnet_dev_routes_enabled=True))
+    prod = create_app(ProxySettings())
+    headers = {"Host": "dev.seattleboatradio.com", "X-TalkingBoats-Tailnet-Dev": "1"}
+
+    assert _run(_asgi_get(prod, path, headers=headers)).status_code == 404
+    unauthorized = _run(_asgi_get(dev, path, headers={"Host": "dev.seattleboatradio.com"}))
+    assert unauthorized.status_code == 403
+    response = _run(_asgi_get(dev, path, headers=headers))
+    assert response.status_code == 200
+    assert response.headers["Cache-Control"] == "no-store"
+    assert response.json() == snapshot
+
+    monkeypatch.setattr(VisitorStatsCache, "get", lambda _: None)
+    response = _run(_asgi_get(dev, path, headers=headers))
+    assert response.status_code == 503
+    assert response.headers["Cache-Control"] == "no-store"
+
+
 def test_proxy_root_serves_clip_console() -> None:
     response = _run(_asgi_get(create_app(ProxySettings()), "/"))
 
