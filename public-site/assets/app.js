@@ -371,6 +371,7 @@ const languageStatus = document.querySelector("#language-status");
 const lexicalAnalysis = document.querySelector("#lexical-analysis");
 const performanceStatus = document.querySelector("#performance-status");
 const performanceDashboard = document.querySelector("#performance-dashboard");
+const visitorStatsPanel = document.querySelector("#visitor-stats");
 const clipsTitle = document.querySelector("#clips-title");
 
 let liveRetryTimer = null;
@@ -439,6 +440,7 @@ let livePlaybackRequested = false;
 let mapPayloadLoaded = false;
 let languagePayloadLoaded = false;
 let performancePayloadLoaded = false;
+let visitorStatsLoading = false;
 let performanceRefreshTimer = null;
 let latestPerformancePayload = null;
 let latestLanguagePayload = null;
@@ -3494,6 +3496,9 @@ async function loadAndRenderPerformance({ showLoading = true } = {}) {
   if (showLoading || !performancePayloadLoaded) {
     performanceStatus.textContent = "Loading performance...";
   }
+  if (devAppHost && visitorStatsPanel && !visitorStatsLoading) {
+    void loadVisitorStats();
+  }
   try {
     const [performanceResult, operationsResult, aisReceiverResult, liveChannelsResult] =
       await Promise.allSettled([
@@ -3524,6 +3529,50 @@ async function loadAndRenderPerformance({ showLoading = true } = {}) {
   } catch {
     performanceStatus.textContent = "Performance unavailable";
     performanceDashboard.replaceChildren(emptyPerformanceState());
+  }
+}
+
+async function loadVisitorStats() {
+  const status = document.querySelector("#visitor-stats-status");
+  const totals = document.querySelector("#visitor-stats-totals");
+  const days = document.querySelector("#visitor-stats-days");
+  visitorStatsPanel.hidden = false;
+  visitorStatsLoading = true;
+  try {
+    const response = await fetch("/api/visitor-stats", {
+      cache: "no-store",
+      signal: AbortSignal.timeout(12000),
+    });
+    if (!response.ok) throw new Error(`visitor stats HTTP ${response.status}`);
+    const snapshot = await response.json();
+    const total = snapshot.days.reduce((sum, day) => sum + day.pageViews, 0);
+    const today = snapshot.days.at(-1).pageViews;
+    totals.replaceChildren(
+      systemKpiCard("Today", today.toLocaleString(), "Page views so far · UTC", "ok"),
+      systemKpiCard("Last 7 days", total.toLocaleString(), "Page views including today · UTC", "ok"),
+    );
+    const dateFormat = new Intl.DateTimeFormat("en-US", {
+      month: "short", day: "numeric", timeZone: "UTC",
+    });
+    days.replaceChildren(...snapshot.days.map(day => {
+      const row = document.createElement("li");
+      const date = document.createElement("time");
+      date.dateTime = day.date;
+      date.textContent = dateFormat.format(new Date(day.date));
+      const count = document.createElement("strong");
+      count.textContent = day.pageViews.toLocaleString();
+      row.append(date, count);
+      return row;
+    }));
+    const updated = formatPerformanceDateTime(snapshot.generatedAt);
+    const message = `Production page views · ${snapshot.stale ? "Last available snapshot" : "Updated"} ${updated}`;
+    if (status.textContent !== message) status.textContent = message;
+  } catch {
+    status.textContent = "Production page views are temporarily unavailable.";
+    totals.replaceChildren();
+    days.replaceChildren();
+  } finally {
+    visitorStatsLoading = false;
   }
 }
 

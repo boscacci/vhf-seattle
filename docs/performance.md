@@ -11,6 +11,16 @@ persistent browser IDs. CloudWatch retains the events for 30 days. Browsers that
 block the RUM endpoint may be absent from the totals. The CloudFront console
 still has the aggregate request and referrer reports.
 
+The dev [Performance tab](https://dev.seattleboatradio.com/performance/) shows
+production page views for today and the last seven UTC dates, including today.
+Counts describe recorded page views and can include multiple views by the same
+person. The tailnet proxy reads the production monitor's aggregate
+`AWS/RUM PageViewCount` metric and caches it for five minutes. CloudWatch
+ingestion can delay recent counts. If a refresh fails, the panel labels the
+last available snapshot or shows an unavailable state before the first success.
+On the Optiplex, look for `event=visitor_stats_refresh_failed` in the dev live
+proxy journal and check access to CloudWatch `GetMetricStatistics`.
+
 The browser sends public route names and playback categories. The AWS SDK also
 supplies browser and device metadata. Full URLs, query text, clip IDs, and
 audio are excluded. Error, HTTP, resource, and replay capture are disabled.

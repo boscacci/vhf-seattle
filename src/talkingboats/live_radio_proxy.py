@@ -879,6 +879,22 @@ def create_app(
         return await _proxy_private_audio(request, settings, client_factory)
 
     if settings.tailnet_dev_routes_enabled:
+        from talkingboats.visitor_stats import VisitorStatsCache
+
+        traffic_cache = VisitorStatsCache()
+
+        @app.get("/api/visitor-stats", include_in_schema=False)
+        def visitor_stats(request: Request, response: Response) -> dict[str, Any]:
+            _require_tailnet_operator(request)
+            snapshot = traffic_cache.get()
+            if snapshot is None:
+                raise HTTPException(
+                    status_code=503,
+                    detail="visitor stats unavailable",
+                    headers={"Cache-Control": "no-store"},
+                )
+            response.headers["Cache-Control"] = "no-store"
+            return snapshot
 
         @app.get("/assets/rum-config.json", include_in_schema=False)
         async def visitor_analytics_config(request: Request) -> Response:
