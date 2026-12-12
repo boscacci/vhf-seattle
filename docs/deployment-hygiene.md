@@ -66,15 +66,15 @@ tailnet deployment.
 
 Route53 points `vhf-dev.robertboscacci.com` at the Ubuntu micro-computer Tailscale address,
 not at CloudFront. The Ubuntu micro-computer runs the `deploy/optiplex/vhf-dev-proxy`
-front-door container on the tailnet `80/443` addresses. That container owns the
-shared Tailnet TLS front door: SNI routes Gotify and Laundry traffic to local Caddy,
-while `vhf-dev.robertboscacci.com` terminates on local `9443`, redirects HTTP to
-HTTPS, and injects `X-TalkingBoats-Tailnet-Dev: 1` before write-capable operator
-requests reach the dev live proxy on `172.20.0.1:8095`. Keep
+container on explicit high port `9443` only. The VHF container terminates
+`https://vhf-dev.robertboscacci.com:9443`, injects
+`X-TalkingBoats-Tailnet-Dev: 1`, and forwards write-capable operator requests
+to the dev live proxy on `172.20.0.1:8095`. The neutral Optiplex front door in
+the `rc` repo owns LAN and tailnet `80/443`; it routes SNI for
+`vhf-dev.robertboscacci.com` to local `127.0.0.1:9443` and defaults ordinary
+Optiplex/Pi-hole traffic to Pi-hole. Keep
 `vhf-dev-proxy.service` enabled in the lingered `rob` user manager so the container
-is restored after scheduled or unscheduled Ubuntu reboots. Pi-hole may serve its
-admin UI on alternate ports, but it must not bind the Ubuntu micro-computer tailnet `80/443`
-front door. The public Funnel path uses a separate read-only live proxy
+is restored after scheduled or unscheduled Ubuntu reboots. VHF dev proxy must not bind the Ubuntu micro-computer tailnet `80/443` front door. The public Funnel path uses a separate read-only live proxy
 without tailnet dev routes, so spoofed viewer headers cannot reach write routes.
 Do not reintroduce browser bearer-token auth for the transcript feedback loop.
 
@@ -86,6 +86,8 @@ Before dev deploy:
 - Confirm the branch is `dev`, `main`, `codex/*`, or `feature/*`.
 - Run the relevant tests for the changed area.
 - Smoke `https://vhf-dev.robertboscacci.com` from a tailnet-connected device.
+- If front-door routing is suspect, smoke VHF directly with
+  `https://vhf-dev.robertboscacci.com:9443`.
 
 Before prod deploy:
 

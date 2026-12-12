@@ -128,14 +128,16 @@ def search_clips(
     if index.get("status") != "ok" or not clips:
         raise SearchIndexUnavailable("clip search index is not ready")
     embedding_model = str(index.get("embedding_model") or DEFAULT_SEARCH_EMBEDDING_MODEL)
-    query_embedding = query_vector or embed_query(normalized_query, embedding_model)
     reference_time = _latest_clip_time(clips)
     cutoff = _recency_cutoff(reference_time, recency_key)
+    quoted_phrases = _quoted_phrases(normalized_query)
     candidates = [
         clip
         for clip in clips
-        if cutoff is None or _parse_utc(str(clip.get("started_at") or "")) >= cutoff
+        if (cutoff is None or _parse_utc(str(clip.get("started_at") or "")) >= cutoff)
+        and _contains_quoted_phrases(clip, quoted_phrases)
     ]
+    query_embedding = query_vector or embed_query(normalized_query, embedding_model)
     scored = []
     for clip in candidates:
         score = cosine_similarity(query_embedding, clip.get("embedding"))
@@ -204,6 +206,26 @@ def _search_result(clip: dict[str, Any], score: float) -> dict[str, Any]:
         "topic_label": clip.get("topic_label"),
         "audio_url": f"/api/clips/audio?{params}",
     }
+
+
+def _quoted_phrases(query: str) -> tuple[str, ...]:
+    phrases = []
+    remaining = query
+    while '"' in remaining:
+        _, opening_quote, after_opening_quote = remaining.partition('"')
+        if not opening_quote:
+            break
+        phrase, closing_quote, remaining = after_opening_quote.partition('"')
+        if not closing_quote:
+            break
+        if phrase:
+            phrases.append(phrase)
+    return tuple(phrases)
+
+
+def _contains_quoted_phrases(clip: dict[str, Any], phrases: tuple[str, ...]) -> bool:
+    transcript = str(clip.get("transcript") or "").casefold()
+    return all(phrase.casefold() in transcript for phrase in phrases)
 
 
 def _embedding_at(embeddings: Any, index: int) -> list[float]:

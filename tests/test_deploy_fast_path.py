@@ -179,7 +179,7 @@ def test_docker_orchestration_files_cover_home_processor_services_without_secret
     assert "private-api" in compose
     assert "uploaded-clip-transcriber" in compose
     assert "TALKINGBOATS_TRANSCRIBE_TRUST_EDGE_PREPROCESSED_AUDIO" in compose
-    assert "live-transcriber" in compose
+    assert "live-transcriber" not in compose
     assert "lexical-refresh" in compose
     assert "profiles" in compose
     assert "TALKINGBOATS_INGEST_TOKEN=" in env_example
@@ -193,7 +193,7 @@ def test_docker_orchestration_files_cover_home_processor_services_without_secret
     assert "Docker Compose" in docs
 
 
-def test_vhf_dev_tailnet_proxy_config_documents_custom_tls_front_door() -> None:
+def test_vhf_dev_tailnet_proxy_config_documents_high_port_tls_endpoint() -> None:
     compose = Path("deploy/optiplex/vhf-dev-proxy/compose.yaml").read_text(
         encoding="utf-8"
     )
@@ -208,13 +208,14 @@ def test_vhf_dev_tailnet_proxy_config_documents_custom_tls_front_door() -> None:
     assert "vhf-dev-tailnet-proxy" in compose
     assert "network_mode: host" in compose
     assert "/home/rob/vhf-dev-letsencrypt:/etc/letsencrypt:ro" in compose
-    assert "stream {" in nginx
-    assert "ssl_preread_server_name" in nginx
-    assert "gotify.robertboscacci.com 127.0.0.1:8444;" in nginx
-    assert "laundry.robertboscacci.com 127.0.0.1:8444;" in nginx
-    assert "listen 100.124.5.39:443;" in nginx
-    assert "listen [fd7a:115c:a1e0::2601:597]:443;" in nginx
-    assert "listen 127.0.0.1:9443 ssl;" in nginx
+    assert "stream {" not in nginx
+    assert "ssl_preread_server_name" not in nginx
+    assert "listen 100.124.5.39:80" not in nginx
+    assert "listen [fd7a:115c:a1e0::2601:597]:80" not in nginx
+    assert "listen 100.124.5.39:443" not in nginx
+    assert "listen [fd7a:115c:a1e0::2601:597]:443" not in nginx
+    assert "listen 100.124.5.39:9443 ssl;" in nginx
+    assert "listen [fd7a:115c:a1e0::2601:597]:9443 ssl;" in nginx
     assert "server_name vhf-dev.robertboscacci.com;" in nginx
     assert (
         "ssl_certificate /etc/letsencrypt/live/vhf-dev.robertboscacci.com/fullchain.pem;"
@@ -225,5 +226,5 @@ def test_vhf_dev_tailnet_proxy_config_documents_custom_tls_front_door() -> None:
     assert "certbot/dns-route53 renew" in service
     assert "docker kill -s HUP vhf-dev-tailnet-proxy" in service
     assert "Pi-hole" in docs
-    assert "admin UI on alternate ports" in docs
+    assert "https://vhf-dev.robertboscacci.com:9443" in docs
     assert "must not bind the Ubuntu micro-computer tailnet `80/443`" in docs

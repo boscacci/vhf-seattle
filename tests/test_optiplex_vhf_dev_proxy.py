@@ -21,17 +21,17 @@ def test_vhf_dev_proxy_has_user_systemd_boot_service() -> None:
     assert "WantedBy=default.target" in service
 
 
-def test_vhf_dev_proxy_nginx_tracks_shared_tailnet_sni_front_door() -> None:
+def test_vhf_dev_proxy_nginx_uses_explicit_high_tailnet_port() -> None:
     nginx_conf = (PROXY_DIR / "nginx.conf").read_text(encoding="utf-8")
 
-    assert "stream {" in nginx_conf
-    assert "ssl_preread_server_name" in nginx_conf
-    assert "gotify.robertboscacci.com 127.0.0.1:8444;" in nginx_conf
-    assert "laundry.robertboscacci.com 127.0.0.1:8444;" in nginx_conf
-    assert "default 127.0.0.1:9443;" in nginx_conf
-    assert "listen 100.124.5.39:443;" in nginx_conf
-    assert "listen [fd7a:115c:a1e0::2601:597]:443;" in nginx_conf
-    assert "listen 127.0.0.1:9443 ssl;" in nginx_conf
+    assert "stream {" not in nginx_conf
+    assert "ssl_preread_server_name" not in nginx_conf
+    assert "listen 100.124.5.39:80" not in nginx_conf
+    assert "listen [fd7a:115c:a1e0::2601:597]:80" not in nginx_conf
+    assert "listen 100.124.5.39:443" not in nginx_conf
+    assert "listen [fd7a:115c:a1e0::2601:597]:443" not in nginx_conf
+    assert "listen 100.124.5.39:9443 ssl;" in nginx_conf
+    assert "listen [fd7a:115c:a1e0::2601:597]:9443 ssl;" in nginx_conf
     assert "proxy_pass http://172.20.0.1:8095;" in nginx_conf
     assert "proxy_set_header X-TalkingBoats-Tailnet-Dev 1;" in nginx_conf
 
@@ -41,7 +41,6 @@ def test_optiplex_vhf_user_services_restart_and_install_under_default_target() -
         "talkingboats-api.service.example",
         "talkingboats-live-radio-proxy.service.example",
         "talkingboats-public-live-radio-proxy.service.example",
-        "talkingboats-live-transcriber.service.example",
         "talkingboats-uploaded-clip-transcriber.service.example",
     ]
 
@@ -57,7 +56,6 @@ def test_optiplex_vhf_user_services_restart_and_install_under_default_target() -
 def test_optiplex_vhf_reboot_timers_are_persistent() -> None:
     for timer_name in [
         "talkingboats-lexical-refresh.timer.example",
-        "talkingboats-asr-feedback-train.timer.example",
     ]:
         timer = (SYSTEMD_DIR / timer_name).read_text(encoding="utf-8")
         assert "Persistent=true" in timer, timer_name

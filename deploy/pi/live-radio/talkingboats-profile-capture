@@ -72,7 +72,7 @@ run_debug_profile() {
   local vts_seconds="${TALKINGBOATS_CAPTURE_DEBUG_14_SECONDS:-180}"
   local vts_threshold="${TALKINGBOATS_CAPTURE_DEBUG_14_THRESHOLD_RMS:-5000}"
   local vts_min_clip_seconds="${TALKINGBOATS_CAPTURE_DEBUG_14_MIN_CLIP_SECONDS:-2.0}"
-  local vts_post_roll_seconds="${TALKINGBOATS_CAPTURE_DEBUG_14_POST_ROLL_SECONDS:-0.4}"
+  local vts_post_roll_seconds="${TALKINGBOATS_CAPTURE_DEBUG_14_POST_ROLL_SECONDS:-0.7}"
   local vts_max_clip_seconds="${TALKINGBOATS_CAPTURE_DEBUG_14_MAX_CLIP_SECONDS:-30}"
 
   while true; do

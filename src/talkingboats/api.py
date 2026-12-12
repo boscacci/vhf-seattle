@@ -405,6 +405,11 @@ def _recent_playable_clip_page(
                     "content_type": clip.content_type,
                     "transcript": clip.transcript,
                     "transcript_reviewed": clip.transcript_reviewed,
+                    "include_in_training": clip.include_in_training,
+                    "training_quality": clip.training_quality,
+                    "training_split": clip.training_split,
+                    "training_flags": list(clip.training_flags),
+                    "training_reason": clip.training_reason,
                     "featured": clip.featured,
                     "featured_at": clip.featured_at,
                     "segments": clip.segments,
@@ -499,6 +504,11 @@ async def correct_clip_transcript(
             corrected_transcript=request.transcript,
             reviewer=request.reviewer,
             note=request.note,
+            include_in_training=request.include_in_training,
+            training_quality=request.training_quality,
+            training_split=request.training_split,
+            training_flags=request.training_flags,
+            training_reason=request.training_reason,
             excluded_channels=PUBLIC_EXCLUDED_CHANNELS,
         )
     except LookupError as exc:
@@ -512,7 +522,39 @@ async def correct_clip_transcript(
         original_transcript=correction.original_transcript,
         corrected_transcript=correction.corrected_transcript,
         transcript_reviewed=True,
+        include_in_training=correction.include_in_training,
+        training_quality=correction.training_quality,
+        training_split=correction.training_split,
+        training_flags=list(correction.training_flags),
+        training_reason=correction.training_reason,
     )
+
+
+@app.get(
+    "/api/clips/corrections",
+)
+async def list_clip_transcript_corrections(
+    clip_store: Annotated[UploadedClipStore | None, Depends(get_clip_store)],
+    limit: Annotated[int, Query(ge=1, le=1000)] = 100,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> dict[str, object]:
+    if clip_store is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="clip store unavailable",
+        )
+    corrections = clip_store.transcript_corrections(limit=limit, offset=offset)
+    training_corrections = clip_store.transcript_corrections_for_training()
+    return {
+        "status": "ok",
+        "correction_count": clip_store.transcript_correction_count(),
+        "training_example_count": len(training_corrections),
+        "returned_count": len(corrections),
+        "limit": limit,
+        "offset": offset,
+        "training_export_url": "/api/clips/corrections/export",
+        "corrections": [_public_training_record(correction) for correction in corrections],
+    }
 
 
 @app.post(
@@ -597,6 +639,7 @@ async def asr_feedback_status(
         )
     corrections = clip_store.transcript_corrections_for_training()
     correction_count = len(corrections)
+    reviewed_correction_count = clip_store.transcript_correction_count()
     min_corrections = _env_positive_int(
         "TALKINGBOATS_ASR_FEEDBACK_MIN_CORRECTIONS",
         DEFAULT_MIN_CORRECTIONS,
@@ -607,14 +650,16 @@ async def asr_feedback_status(
     new_corrections_since_last_train = has_new_training_corrections(output_dir, corrections)
     return {
         "status": "ok",
-        "reviewed_correction_count": correction_count,
+        "reviewed_correction_count": reviewed_correction_count,
+        "training_example_count": correction_count,
         "min_corrections": min_corrections,
         "new_corrections_since_last_train": new_corrections_since_last_train,
         "ready_for_training": (
             correction_count >= min_corrections and new_corrections_since_last_train
         ),
         "base_model": os.getenv("TALKINGBOATS_ASR_FEEDBACK_BASE_MODEL", DEFAULT_BASE_MODEL),
-        "nightly_schedule": "03:00 America/Los_Angeles",
+        "nightly_schedule": "manual only",
+        "corrections_url": "/api/clips/corrections",
         "export_url": "/api/clips/corrections/export",
         "training_status": _read_public_asr_feedback_status(),
     }
@@ -652,6 +697,11 @@ def _public_training_record(correction: dict[str, object]) -> dict[str, object]:
         "text": correction["corrected_transcript"],
         "reviewer": correction["reviewer"],
         "note": correction["note"],
+        "include_in_training": correction.get("include_in_training", True),
+        "training_quality": correction.get("training_quality", "unknown"),
+        "training_split": correction.get("training_split", "auto"),
+        "training_flags": correction.get("training_flags", []),
+        "training_reason": correction.get("training_reason"),
     }
 
 
@@ -675,6 +725,8 @@ def _read_public_asr_feedback_status() -> dict[str, object] | None:
         "min_corrections",
         "last_trained_at",
         "generated_at",
+        "promotion",
+        "eval",
     }
     return {key: value for key, value in payload.items() if key in allowed_keys}
 
