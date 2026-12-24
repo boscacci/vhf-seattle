@@ -50,9 +50,12 @@ Objectives:
 - All-but-traffic click-to-queued-audio state: `<= 2000 ms`.
 - No browser console or page errors during the mobile flow.
 
-The all-but-traffic Clip Review and Listen live paths must use the global
-recent clip index with
-`exclude_channels=14`, not a fanout of `channels=` query parameters.
+The all-but-traffic Clip Review and Listen live paths use the global recent
+clip index and exclude channel 14. Live queues also send the recorded-channel
+allowlist and exclude 05A in traffic-free mode. The store filters those broad
+presets on the global index. Narrow presets retain per-channel queries.
+Dev deployment warms the private search endpoint after API restart so the
+first browser search avoids loading the full vector index.
 Infinite loading must use the opaque `next_cursor`, not page numbers or deep
 offsets. The oldest path must begin a new cursor sequence with `sort=oldest`.
 Datetime navigation uses `around=<ISO 8601 datetime>`. Values without an offset

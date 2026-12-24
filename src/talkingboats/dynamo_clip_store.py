@@ -12,6 +12,7 @@ from typing import Any, ClassVar, Literal
 
 import boto3
 
+from talkingboats.channel_metadata import ACTIVE_CAPTURE_CHANNELS
 from talkingboats.clip_count_aggregates import (
     CLIP_COUNT_SUMMARY_PK,
     CLIP_COUNT_SUMMARY_SK,
@@ -453,7 +454,18 @@ class DynamoUploadedClipStore:
             if featured_only
             else TRANSCRIBED_PK
         )
-        if selected_channels:
+        # The live presets cover nearly all traffic. Read the ordered index once
+        # instead of merging a page per channel. Keep sparse selections indexed
+        # by channel and retain the exact allowlist for historical data.
+        selected = set(selected_channels)
+        active = set(ACTIVE_CAPTURE_CHANNELS)
+        broad_queue = (
+            page is None
+            and not featured_only
+            and quality == "visible"
+            and selected in (active, active - {"14"})
+        )
+        if selected_channels and not broad_queue:
             needed = limit + offset
             index_items: list[dict[str, Any]] = []
             for selected_channel in selected_channels:
@@ -488,6 +500,7 @@ class DynamoUploadedClipStore:
                 limit=limit,
                 offset=offset,
                 excluded_channels={excluded.upper() for excluded in excluded_channels},
+                allowed_channels=selected if broad_queue else None,
                 quality=quality,
                 sort=sort,
                 page=page if starting_at is None else None,
@@ -1209,6 +1222,7 @@ class DynamoUploadedClipStore:
         limit: int,
         offset: int,
         excluded_channels: set[str],
+        allowed_channels: set[str] | None = None,
         quality: QualityFilter = "visible",
         sort: Literal["newest", "oldest"] = "newest",
         page: int | None = None,
@@ -1226,14 +1240,20 @@ class DynamoUploadedClipStore:
             )
         needed = limit + offset
         filtered: list[dict[str, Any]] = []
+        # VTS dominates the recent index. Batch those rows on the traffic-free
+        # path so a busy period does not require dozens of network round trips.
+        minimum_page = 150 if pk == TRANSCRIBED_PK and "14" in excluded_channels else 50
         for row in self._iter_query_items(
             pk,
             scan_forward=sort == "oldest",
-            page_size=max(needed, 50),
+            page_size=max(needed, minimum_page),
             sk_comparison=">=" if sort == "oldest" else "<=",
             sk_bound=_starting_at_sk_bound(starting_at, sort),
         ):
-            if str(row.get("channel") or "").upper() in excluded_channels:
+            channel = str(row.get("channel") or "").upper()
+            if channel in excluded_channels or (
+                allowed_channels is not None and channel not in allowed_channels
+            ):
                 continue
             if not _is_displayable_index_item(row):
                 continue

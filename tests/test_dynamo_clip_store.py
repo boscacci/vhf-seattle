@@ -1007,3 +1007,54 @@ def test_22a_queue_does_not_read_old_backlog_after_activation(tmp_path, monkeypa
     assert table.query_calls[-1]["ExpressionAttributeValues"][":sk_since"] == "2026-06-01T12:00:00"
     assert store.active_queue_oldest(("22A",)) == "2026-06-01T12:00:00Z"
     assert store.get_clip("raw/channel=22A/10.mp3").status == "pending"
+
+
+@pytest.mark.parametrize("exclude_traffic", [True, False])
+def test_live_queue_reads_global_index_once_and_keeps_only_requested_channels(exclude_traffic):
+    from talkingboats.channel_metadata import ACTIVE_CAPTURE_CHANNELS
+
+    table = FakeDynamoTable()
+    store = DynamoUploadedClipStore(DynamoClipStoreConfig("events", "us-west-2"), table=table)
+    for index, channel in enumerate(["13", "16", "68", "74", "14", "05A", "unknown"]):
+        started = f"2026-06-01T12:00:0{index}Z"
+        table.put_item(
+            Item={
+                "pk": "clips#transcribed",
+                "sk": started,
+                "started_at": started,
+                "channel": channel,
+                "content_type": "audio/mpeg",
+                "key": f"clip-{index}",
+                "transcript": "Seattle traffic",
+            }
+        )
+    excluded = ("05A", "14") if exclude_traffic else ()
+    channels = [c for c in ACTIVE_CAPTURE_CHANNELS if c not in excluded]
+    result = store.recent_transcribed(limit=2, channels=channels, excluded_channels=excluded)
+    assert [clip.channel for clip in result] == (["16", "13"] if exclude_traffic else ["14", "16"])
+    assert len(table.query_calls) == 1
+    assert table.query_calls[0]["ExpressionAttributeValues"][":pk"] == "clips#transcribed"
+    table.query_calls.clear()
+    store.recent_transcribed(limit=2, channels=["16", "22A"])
+    assert len(table.query_calls) == 2
+
+
+def test_busy_traffic_period_does_not_require_a_round_trip_per_50_excluded_clips():
+    store = DynamoUploadedClipStore(
+        DynamoClipStoreConfig("events", "us-west-2"), table=FakeDynamoTable()
+    )
+    for index in range(101):
+        store.table.put_item(
+            Item={
+                "pk": "clips#transcribed",
+                "sk": f"{index:04}",
+                "started_at": "2026-06-01T12:00:00Z",
+                "channel": "14" if index else "13",
+                "content_type": "audio/mpeg",
+                "key": f"clip-{index}",
+                "transcript": "Seattle traffic",
+            }
+        )
+    clips = store.recent_transcribed(limit=1, excluded_channels=("14",))
+    assert [clip.channel for clip in clips] == ["13"]
+    assert len(store.table.query_calls) == 1
