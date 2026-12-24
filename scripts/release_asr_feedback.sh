@@ -195,6 +195,12 @@ PYCODE
     printf '[Service]\nEnvironmentFile=%s/asr.env\n' "${state_root}" > "${unit_root}/${service}.service.d/zzzz-asr-feedback.conf"
     if [[ "${service}" == talkingboats-uploaded-clip-transcriber ]]; then
       cat "${release_root}/deploy/systemd/overrides/talkingboats-uploaded-clip-transcriber.service.d/zzzz-asr-continuous.conf" >> "${unit_root}/${service}.service.d/zzzz-asr-feedback.conf"
+    elif [[ "${service}" == talkingboats-lexical-refresh ]]; then
+      # Apply only the archive job's resource and retry settings. The existing
+      # per-release backup restores this drop-in on rollback.
+      grep -E '^(\[Unit\]|\[Service\]|StartLimitIntervalSec=|StartLimitBurst=|TimeoutStartSec=|Environment=(OMP_NUM_THREADS|MKL_NUM_THREADS|OPENBLAS_NUM_THREADS|TOKENIZERS_PARALLELISM)=)' \
+        "${release_root}/deploy/systemd/talkingboats-lexical-refresh.service.example" \
+        >> "${unit_root}/${service}.service.d/zzzz-asr-feedback.conf"
     fi
   done
   systemctl --user daemon-reload

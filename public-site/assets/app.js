@@ -4491,6 +4491,13 @@ function entityExampleWithAudio(entity) {
   return examples.find((example) => analysisAudioUrlForClip(example)) || null;
 }
 
+function shouldPrefetchClipWaveform(clip, now = Date.now()) {
+  // Unstarred recordings expire after 90 days. Search results may omit star
+  // metadata, so allow playback and fetch their waveform once audio starts.
+  return Boolean(clip.featured || clip.audio_public_filename) ||
+    Date.parse(clip.started_at) > now - 90 * 86400000;
+}
+
 function renderExamplePlayer(example) {
   const audioUrl = analysisAudioUrlForClip(example);
   if (!audioUrl) {
@@ -4532,7 +4539,12 @@ function renderExamplePlayer(example) {
   const time = document.createElement("span");
   time.className = "example-player-time";
   progressControls.append(waveformShell, time);
-  observeClipWaveform(waveformCanvas, audioUrl);
+  const startWaveform = () => observeClipWaveform(waveformCanvas, audioUrl);
+  if (shouldPrefetchClipWaveform(example)) {
+    startWaveform();
+  } else {
+    audio.addEventListener("playing", startWaveform, { once: true });
+  }
   updateClipPlaybackProgress(audio, progress, time, example.duration_seconds);
 
   setClipPlayButtonState(button, audio.paused);

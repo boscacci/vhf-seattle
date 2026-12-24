@@ -32,8 +32,8 @@ reviewed default-branch commit. It deploys the dedicated CloudFormation stack,
 activates the immutable site artifact on dev, and verifies accepted RUM events
 with Chromium. Playback checks use an audio fixture in the smoke browser.
 When resolving the intake hostname through a DNS blocklist,
-the smoke runner accepts a verified AWS intake IP via
-`TALKINGBOATS_RUM_SMOKE_ENDPOINT_IP` for its browser only.
+the analytics, search and live SLO probes accept a verified AWS intake IPv4 address via
+`TALKINGBOATS_RUM_SMOKE_ENDPOINT_IP` for the test browser only.
 
 After a human checks dev, use an annotated release tag and the existing one-approval
 record fields documented below. Run

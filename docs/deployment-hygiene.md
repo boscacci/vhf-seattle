@@ -120,6 +120,13 @@ timers. `talkingboats-lexical-refresh.timer` is persistent and scheduled for
 Sunday at 10:15 UTC with a short randomized delay, so a missed weekly run is
 recovered without introducing a separate boot-time database scan.
 
+The weekly worker has eight hours per attempt and two starts per 24 hours.
+Single-threaded numerical libraries avoid contention under the existing 150%
+CPU quota. The ASR release installs these limits in the backed-up production
+drop-in. Check the worker journal for completion and compare the public
+search response's `index.generated_at` with `analysis/lexical.json` after a run.
+An hourly manifest update alone does not verify the weekly job.
+
 The private API resolves the current IPv4 address on `eth0` within
 `TALKINGBOATS_LAN_NETWORK` before binding its LAN-only listener. The uploaded-clip
 transcriber and lexical refresh also use that bounded resolver and wait for DNS

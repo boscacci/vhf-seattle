@@ -91,3 +91,38 @@ def test_missing_data_volume_does_not_fall_back_to_boot_disk(monkeypatch):
     result = backlog_history(None, ["14"], Path("/mnt/missing-asr-volume/telemetry"))
     assert result["status"] == "unavailable"
     assert result["queued_clips"] is None
+
+
+def test_indexed_backlog_reaches_last_recorded_channel_after_pagination(tmp_path):
+    from talkingboats.channel_metadata import ACTIVE_CAPTURE_CHANNELS
+    from talkingboats.dynamo_clip_store import DynamoUploadedClipStore
+
+    class Table:
+        calls = 0
+
+        def query(self, **kwargs):
+            self.calls += 1
+            if self.calls == 1:
+                return {"LastEvaluatedKey": {"pk": "more", "sk": "more"}}
+            if self.calls == 3 * len(ACTIVE_CAPTURE_CHANNELS) + 1:
+                return {"Items": [{"channel": "78A", "started_at": "2026-10-13T00:00:00Z"}]}
+            return {}
+
+    store = object.__new__(DynamoUploadedClipStore)
+    store.table = Table()
+    result = backlog_history(store, ACTIVE_CAPTURE_CHANNELS, tmp_path, indexed_channels=True)
+    assert result["status"] == "ok"
+    assert result["queued_clips"] == 1
+    assert result["history"][-1]["queuedClips"] == 1
+    assert store.table.calls == 3 * len(ACTIVE_CAPTURE_CHANNELS) + 1
+
+
+def test_indexed_sampler_does_not_reuse_incomplete_legacy_measurement(tmp_path):
+    class Store:
+        def active_queue_snapshot(self, channels, **kwargs):
+            return {"complete": kwargs["indexed_channels"], "queued_clips": 2}
+
+    now = datetime(2026, 12, 24, tzinfo=UTC)
+    assert backlog_history(Store(), ["14"], tmp_path, now=now)["status"] == "unavailable"
+    result = backlog_history(Store(), ["14"], tmp_path, now=now, indexed_channels=True)
+    assert result["queued_clips"] == 2

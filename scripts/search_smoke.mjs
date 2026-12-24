@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { performance } from "node:perf_hooks";
 import { chromium } from "playwright";
+import { rumBrowserArgs } from "./rum_browser_args.mjs";
 
 const baseUrl = String(
   process.env.TALKINGBOATS_SEARCH_SMOKE_BASE_URL || "https://seattleboatradio.com",
@@ -13,7 +14,7 @@ const viewports = [
   { name: "desktop", viewport: { width: 1280, height: 900 } },
 ];
 
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({ headless: true, args: rumBrowserArgs() });
 const checks = [];
 try {
   for (const target of viewports) {

@@ -187,15 +187,20 @@ if [[ ! -f "${analysis_complete_marker}" ]]; then
     --public-audio-manifest-path "${analysis_manifest_path}" \
     --output-dir "${analysis_work_dir}" \
     --page-size "${page_size}"
-  touch "${analysis_complete_marker}"
 else
   echo "event=talkingboats_lexical_stage_resumed stage=analysis run_id=${run_id}"
 fi
-flock 8
-if [[ ! -d "${analysis_work_dir}/analysis" ]]; then
-  echo "Lexical analysis did not produce ${analysis_work_dir}/analysis" >&2
+# The analyzer can exit successfully with placeholder topics and a skipped index.
+# Check the small summary before replacing the last usable archive, even on retry.
+if ! jq -e '.status == "ok" and .topics.status == "ok" and .source_clip_count > 0' \
+    "${analysis_work_dir}/analysis/lexical.json" >/dev/null ||
+    [[ ! -s "${analysis_work_dir}/analysis/search_index.json" ||
+       ! -s "${analysis_work_dir}/analysis/topic_clusters.html" ]]; then
+  echo "event=talkingboats_lexical_analysis_incomplete run_id=${run_id}" >&2
   exit 1
 fi
+touch "${analysis_complete_marker}"
+flock 8
 if [[ -d "${output_dir}/analysis" ]]; then
   rm -rf "${previous_analysis_dir}"
   mv "${output_dir}/analysis" "${previous_analysis_dir}"
