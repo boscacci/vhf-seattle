@@ -2,7 +2,7 @@
 Description=Elliott Bay VHF lexical analysis refresh
 After=network-online.target talkingboats-api.service
 Wants=network-online.target
-StartLimitIntervalSec=6h
+StartLimitIntervalSec=24h
 StartLimitBurst=2
 
 [Service]
@@ -13,7 +13,11 @@ ExecStartPre=/bin/bash %h/repos/elliott-bay-vhf/.runtime/live-ais-deploy/scripts
 ExecStart=%h/repos/elliott-bay-vhf/.runtime/live-ais-deploy/scripts/refresh_lexical_analysis.sh
 Restart=on-failure
 RestartSec=15min
-TimeoutStartSec=2h
+TimeoutStartSec=8h
+Environment=OMP_NUM_THREADS=1
+Environment=MKL_NUM_THREADS=1
+Environment=OPENBLAS_NUM_THREADS=1
+Environment=TOKENIZERS_PARALLELISM=false
 Nice=10
 IOSchedulingClass=best-effort
 IOSchedulingPriority=7

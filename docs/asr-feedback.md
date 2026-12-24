@@ -176,8 +176,10 @@ filesystem card. Five-minute snapshots count pending, processing and waiting-upl
 clips on retained channels, exclude channel 74, and record the oldest queue age.
 The existing performance sampler reads a shared, file-locked SQLite cache on the
 configured data volume; both deployments reuse it. Seven days of history are
-retained. Each refresh is bounded to 30 query pages and a 200-read-unit stopping
-threshold. Incomplete measurements show unavailable and never create zero samples.
+retained. Each refresh stops at 30 legacy query pages or 60 indexed query pages
+and checks a 200-read-unit stopping threshold before each page. Even an empty
+indexed queue requires 39 queries across 13 channels and three statuses.
+Incomplete measurements show unavailable and never create zero samples.
 Before the channel-index cutover, legacy status indexes supply the measurements;
 after cutover, retained-channel indexes avoid preserved excluded-channel backlog.
 Model status distinguishes the selected release from the activated shared worker.

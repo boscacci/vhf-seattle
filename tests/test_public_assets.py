@@ -418,7 +418,7 @@ def test_public_shell_uses_current_shared_asset_cache_key() -> None:
 
     assert style_version is not None
     assert script_version is not None
-    assert style_version.group(1) == "20261209-visitor-stats-v1"
+    assert style_version.group(1) == "20261224-archive-audio-v1"
     assert script_version.group(1) == style_version.group(1)
 
 
@@ -949,11 +949,11 @@ def test_public_site_cache_busts_app_module() -> None:
 
     assert '<script src="/assets/app.js?v=' in index_html
     assert (
-        '<script src="/assets/app.js?v=20261209-visitor-stats-v1" type="module"></script>'
+        '<script src="/assets/app.js?v=20261224-archive-audio-v1" type="module"></script>'
         in index_html
     )
     assert (
-        '<link rel="stylesheet" href="/assets/styles.css?v=20261209-visitor-stats-v1" />'
+        '<link rel="stylesheet" href="/assets/styles.css?v=20261224-archive-audio-v1" />'
         in index_html
     )
     assert '<script src="/assets/app.js" type="module"></script>' not in index_html
@@ -1667,3 +1667,53 @@ def test_about_acknowledges_docktalk_and_ais_catcher_community():
     assert 'DockTalk node' in html
     assert 'maintainers, contributors, and receiver operators' in html
     assert 'CPU inference capped at two cores' not in html
+
+
+def test_live_slo_accepts_the_displayed_all_but_traffic_label_and_checks_channel():
+    probe = Path("scripts/live_slo_probe.mjs").read_text()
+    assert 'activeMode.toLowerCase() === "all but traffic"' in probe
+    assert 'queueText.includes("Now playing")' in probe
+    assert '!src.includes("channel=14")' in probe
+
+
+def test_archived_clip_waveforms_wait_for_playback_without_losing_starred_audio():
+    import subprocess
+
+    source = Path("public-site/assets/app.js").read_text()
+    start = source.index("function shouldPrefetchClipWaveform(")
+    predicate = source[start : source.index("\n}", start) + 2]
+    subprocess.run(
+        [
+            "node",
+            "-e",
+            predicate
+            + """
+const assert = require("node:assert/strict");
+const old = {started_at: "2026-01-01T00:00:00Z"};
+const day90 = Date.parse(old.started_at) + 90 * 86400000;
+assert.equal(shouldPrefetchClipWaveform(old, day90 - 1), true);
+assert.equal(shouldPrefetchClipWaveform(old, day90), false);
+assert.equal(shouldPrefetchClipWaveform({...old, featured:true}, day90), true);
+assert.equal(shouldPrefetchClipWaveform({}, day90), false);
+""",
+        ],
+        check=True,
+    )
+    assert "if (shouldPrefetchClipWaveform(example))" in source
+    assert 'audio.addEventListener("playing", startWaveform, { once: true })' in source
+
+
+def test_browser_health_probes_allow_only_a_single_rum_ip_override():
+    import subprocess
+
+    subprocess.run(
+        ["node", "--input-type=module", "-e", """
+import assert from "node:assert/strict";
+import { rumBrowserArgs } from "./scripts/rum_browser_args.mjs";
+assert.deepEqual(rumBrowserArgs(""), []);
+assert.deepEqual(rumBrowserArgs("192.0.2.1"),
+  ["--host-resolver-rules=MAP dataplane.rum.us-west-2.amazonaws.com 192.0.2.1"]);
+assert.throws(() => rumBrowserArgs("192.0.2.1, MAP * 192.0.2.1"));
+"""],
+        check=True,
+    )

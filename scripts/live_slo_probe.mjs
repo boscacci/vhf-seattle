@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { performance } from "node:perf_hooks";
 import { chromium } from "playwright";
+import { rumBrowserArgs } from "./rum_browser_args.mjs";
 
 const baseUrl = normalizeBaseUrl(
   process.env.TALKINGBOATS_SLO_BASE_URL || "https://dev.seattleboatradio.com",
@@ -161,7 +162,7 @@ async function fetchRecent(pathname) {
 }
 
 async function measureMobileLiveInteraction() {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await chromium.launch({ headless: true, args: rumBrowserArgs() });
   const page = await browser.newPage({
     viewport: { width: 390, height: 844 },
     isMobile: true,
@@ -274,7 +275,7 @@ async function measureMobileLiveInteraction() {
     const selectorStarted = performance.now();
     await page
       .locator("#live-primary-channel-picker")
-      .getByRole("button", { name: "All but Traffic" })
+      .getByRole("button", { name: "All but traffic" })
       .waitFor({
         state: "visible",
         timeout: budgets.allButTrafficSelectorReadyMs,
@@ -286,7 +287,7 @@ async function measureMobileLiveInteraction() {
     const interactionStarted = performance.now();
     await page
       .locator("#live-primary-channel-picker")
-      .getByRole("button", { name: "All but Traffic" })
+      .getByRole("button", { name: "All but traffic" })
       .click();
     await page.locator("#panel-live").getByRole("button", { name: "Play" }).click();
     await page.waitForFunction(
@@ -295,7 +296,7 @@ async function measureMobileLiveInteraction() {
         const src = document.querySelector("#live-audio")?.getAttribute("src") || "";
         const activeMode = document.querySelector("#live-channel")?.textContent?.trim() || "";
         return (
-          activeMode === "All but Traffic" &&
+          activeMode.toLowerCase() === "all but traffic" &&
           queueText.includes("Now playing") &&
           src.includes("/api/clips/audio?channel=") &&
           !src.includes("channel=14")

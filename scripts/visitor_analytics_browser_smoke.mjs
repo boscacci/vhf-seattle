@@ -1,3 +1,4 @@
+import { rumBrowserArgs } from "./rum_browser_args.mjs";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
@@ -8,8 +9,7 @@ const { chromium } = require("playwright");
 const site = new URL(process.env.TALKINGBOATS_RUM_SMOKE_BASE_URL || "https://dev.seattleboatradio.com");
 const dev = site.hostname === "dev.seattleboatradio.com";
 const endpoint = "dataplane.rum.us-west-2.amazonaws.com";
-const endpointIp = process.env.TALKINGBOATS_RUM_SMOKE_ENDPOINT_IP;
-const args = endpointIp ? [`--host-resolver-rules=MAP ${endpoint} ${endpointIp}`] : [];
+const args = rumBrowserArgs();
 const browser = await chromium.launch({ args });
 try {
   const context = await browser.newContext();

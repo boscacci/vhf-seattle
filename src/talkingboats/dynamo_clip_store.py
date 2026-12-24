@@ -261,10 +261,13 @@ class DynamoUploadedClipStore:
         ]
         return min(times) if times else None
 
-    def active_queue_snapshot(self, channels, *, max_pages=30, indexed_channels=False):
+    def active_queue_snapshot(self, channels, *, max_pages=None, indexed_channels=False):
         """Bounded primary-index reads, including legacy queues before channel cutover."""
         from boto3.dynamodb.conditions import Attr, Key
 
+        # Even an empty indexed queue needs 3 states x 13 channels before pagination.
+        if max_pages is None:
+            max_pages = 60 if indexed_channels else 30
         count, pages = 0, 0
         oldest = None
         reads = 0.0

@@ -82,12 +82,10 @@ def test_lexical_refresh_systemd_timer_runs_weekly() -> None:
         "ExecStart=%h/repos/elliott-bay-vhf/.runtime/live-ais-deploy/scripts/refresh_lexical_analysis.sh"
         in service
     )
-    assert "StartLimitIntervalSec=6h" in service
     assert "StartLimitBurst=2" in service
     assert "talkingboats_lan_address.sh --dns-host dynamodb.us-west-2.amazonaws.com" in service
     assert "Restart=on-failure" in service
     assert "RestartSec=15min" in service
-    assert "TimeoutStartSec=2h" in service
     assert "CPUQuota=150%" in service
     assert "CPUWeight=20" in service
     assert "weekly" in timer
@@ -115,3 +113,51 @@ def test_lexical_refresh_checkpoints_expensive_stages_and_caps_reads() -> None:
     assert 'if [[ -f "${refresh_complete_marker}" ]]' in script
     assert 'touch "${analysis_complete_marker}"' in script
     assert 'touch "${refresh_complete_marker}"' in script
+
+
+def test_weekly_analysis_can_finish_large_archive_without_unbounded_timeout_retries():
+    service = Path("deploy/systemd/talkingboats-lexical-refresh.service.example").read_text()
+    release = Path("scripts/release_asr_feedback.sh").read_text()
+    assert "TimeoutStartSec=8h" in service
+    assert "StartLimitIntervalSec=24h" in service
+    assert "StartLimitBurst=2" in service
+    assert "Environment=OMP_NUM_THREADS=1" in service
+    assert "talkingboats-lexical-refresh.service.example" in release
+
+
+def test_weekly_refresh_preserves_live_index_when_model_skips_topics(tmp_path):
+    import os
+    import subprocess
+
+    site = tmp_path / "site"
+    state = tmp_path / "state"
+    (site / "analysis").mkdir(parents=True)
+    index = site / "analysis/search_index.json"
+    index.write_text("current")
+    stage = state / "test/work/analysis"
+    stage.mkdir(parents=True)
+    (state / "test/export.complete").touch()
+    (stage / "lexical.json").write_text('{"status":"ok","topics":{"status":"skipped"}}')
+    (stage / "search_index.json").write_text('{"status":"skipped"}')
+    result = subprocess.run(
+        ["bash", "scripts/refresh_lexical_analysis.sh"],
+        env={
+            "PATH": os.environ["PATH"],
+            "TALKINGBOATS_LEXICAL_OUTPUT_DIR": str(site),
+            "TALKINGBOATS_LEXICAL_STATE_DIR": str(state),
+            "TALKINGBOATS_LEXICAL_RUN_ID": "test",
+            "TALKINGBOATS_LEXICAL_DEPLOY_ENVS": "dev",
+            "TALKINGBOATS_LEXICAL_LOCK_FILE": str(tmp_path / "analysis.lock"),
+            "TALKINGBOATS_PUBLIC_EXPORT_LOCK_FILE": str(tmp_path / "export.lock"),
+            "TALKINGBOATS_RAW_BUCKET": "test",
+            "TALKINGBOATS_CONDA_BIN": "/bin/true",
+            "TALKINGBOATS_SEARCH_WARM_URL": "file:///does-not-exist",
+        },
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    assert result.returncode != 0
+    assert "event=talkingboats_lexical_analysis_incomplete" in result.stderr
+    assert not (state / "test/analysis.complete").exists()
+    assert index.read_text() == "current"

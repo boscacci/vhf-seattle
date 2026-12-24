@@ -21,6 +21,8 @@ def backlog_history(store, channels, directory: Path, *, now=None, indexed_chann
     from talkingboats.recording_policy import queue_policy_identity
 
     scope = ",".join(channels) + ";" + queue_policy_identity()
+    if indexed_channels:
+        scope += ";indexed-v2"  # Avoid reusing incomplete 30-page samples during rollout.
     with (directory / "backlog.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         with sqlite3.connect(directory / "backlog.sqlite3") as db:
@@ -36,7 +38,7 @@ def backlog_history(store, channels, directory: Path, *, now=None, indexed_chann
             else:
                 try:
                     measurement = store.active_queue_snapshot(
-                        channels, max_pages=30, indexed_channels=indexed_channels
+                        channels, indexed_channels=indexed_channels
                     )
                 except Exception as exc:
                     logging.getLogger(__name__).error(
