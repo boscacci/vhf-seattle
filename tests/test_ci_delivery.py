@@ -234,3 +234,12 @@ def test_asr_release_runs_one_resident_worker_and_restores_schedule_on_rollback(
     assert "enable talkingboats-uploaded-clip-transcriber.service" in production
     assert "start --no-block talkingboats-uploaded-clip-transcriber.service" in production
     assert "timer_was_enabled" in production and "worker_was_enabled" in production
+
+
+def test_dev_deployment_warms_private_search_before_browser_smoke():
+    release = Path("scripts/release_asr_feedback.sh").read_text()
+    ready = release.index("http://127.0.0.1:8035/healthz")
+    warm = release.index("http://127.0.0.1:8035/api/clips/search?")
+    assert ready < warm < release.index("scripts/asr_browser_smoke.mjs")
+    assert "TALKINGBOATS_SEARCH_WARM_TIMEOUT_SECONDS=90" in release[ready:warm]
+    assert "talkingboats_warm_search.sh" in release[warm:]
