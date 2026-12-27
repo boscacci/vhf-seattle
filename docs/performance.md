@@ -156,17 +156,35 @@ Override these safeguards with
 `TALKINGBOATS_LEXICAL_MAX_READ_CAPACITY_UNITS` only after reviewing the emitted
 per-page consumed-capacity events.
 
-The production API intentionally runs one systemd-managed Uvicorn worker. A
-parsed 54,000-clip embedding index plus the sentence-transformer model uses
-about 1.8 GiB in its original parsed form. Two workers consumed about 4 GiB in
-aggregate; both later exited, recreated cold caches, and exposed multi-second
-user-facing searches. No kernel OOM evidence was available, so the exits are
-not attributed to OOM. The compact NumPy runtime uses about 1.2 GiB in one
-systemd-managed worker. Systemd restarts that process if needed, and
-`talkingboats_warm_search.sh` runs as `ExecStartPost` on every start so the
-model and index are ready before the unit is considered active. Search scoring
-runs in a worker thread so ingest and health requests are not held behind the
-CPU-bound query.
+The production API runs one Uvicorn worker. On startup the post-start
+script waits up to 20 seconds for API health, then issues one search with
+a maximum 40-second budget. If that search fails, check
+`journalctl --user -u talkingboats-api.service` for
+`event=talkingboats_search_warm status=degraded`. The API stays available
+for ingest and a slow query can finish in its worker thread. Check
+`/healthz` and retry search once after the initial load completes. Dev release
+validation uses `--required` and a 90-second timeout. The weekly archive
+refresh also allows 90 seconds and blocks publication on search failure.
+
+Indexes over 32 MiB have a disposable, private NumPy cache in
+`~/.cache/talkingboats/search`. Allow space for the current cache and its
+atomic replacement. Startup reuses validated vectors when the source,
+search code, exclusions and safety policy match. When publication changes
+file identity, a streamed digest distinguishes an unchanged copy from new
+content. Invalid caches fall back to the original JSON and full safety checks.
+The service never publishes the cache or loads pickled data. Deleting only
+the generated NPZ forces a rebuild on the next process start. Keep the
+source JSON intact.
+
+For an API-only search hotfix, use the normal dev ASR build and smoke
+workflow. From clean main at the annotated tag, run
+`scripts/release_search.sh TAG APPROVAL_JSON` to promote the four search
+files from that same archive. The script validates the release record,
+saves the previous files under the private search release directory, and
+restarts only the API. A failed health check restores the previous files.
+Confirm a successful search, stable restart count and a healthy boot
+recovery unit. For later rollback, promote a reviewed revert through the
+same dev and approval workflow.
 
 Semantic results below a cosine score of `0.35` are suppressed. This prevents a
 short recency window with no meaningful match from being filled with unrelated
