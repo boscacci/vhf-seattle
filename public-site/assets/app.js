@@ -4492,8 +4492,8 @@ function entityExampleWithAudio(entity) {
 }
 
 function shouldPrefetchClipWaveform(clip, now = Date.now()) {
-  // Unstarred recordings expire after 90 days. Search results may omit star
-  // metadata, so allow playback and fetch their waveform once audio starts.
+  // Prefetch only within the 90-day minimum. Older clips can still play
+  // under the rolling budget, with waveform loading once audio starts.
   return Boolean(clip.featured || clip.audio_public_filename) ||
     Date.parse(clip.started_at) > now - 90 * 86400000;
 }

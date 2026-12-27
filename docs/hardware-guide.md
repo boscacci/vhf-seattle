@@ -68,7 +68,8 @@ antenna -> RTL-SDR -> Raspberry Pi -> private LAN -> Ubuntu micro-computer -> AW
   static exports, and exposes the read-only proxy that CloudFront can call.
 - **Cloud public edge:** DynamoDB stores durable clip metadata and transcripts.
   S3 stores raw private audio and sanitized public-site files.
-  Unstarred raw audio expires after 90 days; starred clips are retained.
+  The [audio budget](audio-budget.md) gives unstarred audio a rolling window of
+  at least 90 days. Starred clips stay in the archive.
   CloudFront and Route53 provide the public `vhf` domain with only read-only
   app, clip, status, and live-audio paths. Route53 points `vhf-dev` to the
   Ubuntu micro-computer tailnet address for private dev/operator access.

@@ -89,7 +89,9 @@ retry uploads/exports when connectivity returns.
 
 ## Retention
 
-- `raw/`: unstarred raw audio, expired by S3 lifecycle after 90 days.
+- The [audio budget](audio-budget.md) sets the S3 expiration window for
+  `raw/` objects explicitly tagged `talkingboats-featured=false`. The minimum
+  is 90 days. Untagged clips are outside the expiration rule.
 - Starred clips: raw audio tagged `talkingboats-featured=true` and retained
   indefinitely for the hall of fame.
 - Transcripts and metadata: stored durably in DynamoDB unless
