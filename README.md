@@ -174,7 +174,8 @@ seconds after it closes.
 
 Retention and export:
 
-- Unstarred raw `raw/` audio expires after 90 days.
+- The active `raw/` archive targets [$5/month for audio and tags](docs/audio-budget.md).
+  Unstarred clips keep at least 90 days of history.
 - Starred Hall of Fame clips are tagged for longer retention.
 - Public exports strip private fields, raw keys, internal URLs, account IDs, and
   nondisplayable transcript artifacts.

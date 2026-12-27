@@ -16,8 +16,9 @@ Pi. The Pi should ask the private API for presigned S3 upload URLs.
   - `seattleboatradio.com` as CloudFront aliases
   - `dev.seattleboatradio.com` as tailnet address records
 - Separate dev/prod private raw-audio S3 buckets with tag-filtered `raw/`
-  lifecycle expiry: unstarred clips expire after 90 days, starred clips are
-  retained
+  lifecycle expiry. The [active archive](../../docs/audio-budget.md) starts at
+  800 days and delegates just the number of days to the weekly budget check.
+  The inactive bucket retains its 90-day default. Stars are protected in both.
 - A production clip-freshness Lambda, five-minute EventBridge schedule,
   CloudWatch alarm, and SNS operator-alert topic
 - Separate dev/prod IAM policies for the private server to presign audio,

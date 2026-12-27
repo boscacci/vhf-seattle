@@ -485,3 +485,17 @@ def _backend_block(versions_tf: str) -> str:
     start = versions_tf.index('backend "s3"')
     end = versions_tf.index("\n\n  required_providers", start)
     return versions_tf[start:end]
+
+
+def test_audio_budget_only_extends_the_shared_archive_and_keeps_star_filter():
+    main = Path("infra/opentofu/main.tf").read_text()
+    archived = _resource_block(main, "aws_s3_bucket_lifecycle_configuration", "raw_audio")
+    active = _resource_block(main, "aws_s3_bucket_lifecycle_configuration", "dev_raw_audio")
+    assert "days = var.raw_retention_days" in archived
+    assert "days = 800" in active
+    assert 'prefix = "raw/"' in active
+    assert '"talkingboats-featured" = "false"' in active
+    assert active.count("expiration {") == 1
+    assert active.count("rule {") == 1
+    assert "ignore_changes = [rule[0].expiration[0].days]" in active
+    assert "ignore_changes" not in archived

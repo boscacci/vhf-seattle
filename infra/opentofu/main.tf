@@ -935,9 +935,14 @@ resource "aws_s3_bucket_lifecycle_configuration" "dev_raw_audio" {
     }
 
     expiration {
-      days = var.raw_retention_days
+      # Active archive. $5/mo at the measured 90-day rate, including one tag per clip.
+      days = 800
     }
+  }
 
+  # The weekly audio budget job manages only the expiration interval after creation.
+  lifecycle {
+    ignore_changes = [rule[0].expiration[0].days]
   }
 }
 

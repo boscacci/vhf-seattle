@@ -1,0 +1,12 @@
+[Unit]
+Description=Fit the active Talking Boats audio archive to the monthly storage budget
+After=network-online.target
+
+[Service]
+Type=oneshot
+UMask=0077
+Nice=15
+NoNewPrivileges=yes
+TimeoutStartSec=50min
+WorkingDirectory=%h/.local/share/talkingboats/releases/audio-budget/@COMMIT@
+ExecStart=%h/miniforge3/envs/dell/bin/python -I -B audio_budget.py target.json --apply
