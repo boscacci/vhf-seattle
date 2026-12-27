@@ -243,3 +243,4 @@ def test_dev_deployment_warms_private_search_before_browser_smoke():
     assert ready < warm < release.index("scripts/asr_browser_smoke.mjs")
     assert "TALKINGBOATS_SEARCH_WARM_TIMEOUT_SECONDS=90" in release[ready:warm]
     assert "talkingboats_warm_search.sh" in release[warm:]
+    assert 'talkingboats_warm_search.sh" --required' in release[warm:]

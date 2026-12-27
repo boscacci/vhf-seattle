@@ -63,6 +63,10 @@ def find_public_safety_issue(value: object, path: str = "$") -> str | None:
 
     if isinstance(value, Sequence) and not isinstance(value, bytes | bytearray):
         for index, item in enumerate(value):
+            # Exact JSON numbers have no keys, text or children. Avoid building
+            # a path and recursing once per coordinate in large embedding lists.
+            if type(item) is float or type(item) is int:
+                continue
             issue = find_public_safety_issue(item, f"{path}[{index}]")
             if issue:
                 return issue

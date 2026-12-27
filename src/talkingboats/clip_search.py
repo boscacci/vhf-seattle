@@ -1,8 +1,13 @@
 from __future__ import annotations
 
+import hashlib
 import json
+import logging
 import math
+import os
+import tempfile
 import threading
+import zipfile
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -11,6 +16,7 @@ from urllib.parse import urlencode
 
 import numpy as np
 
+from talkingboats import security
 from talkingboats.channel_metadata import PUBLIC_EXCLUDED_CHANNELS, channel_label
 from talkingboats.security import assert_public_safe
 
@@ -29,16 +35,21 @@ _EMBEDDERS: dict[str, Any] = {}
 _EMBEDDER_LOCK = threading.RLock()
 _SEARCH_INDEX_CACHE_LOCK = threading.RLock()
 _SEARCH_RUNTIME_LOCK = threading.RLock()
+_CACHE_MIN_BYTES = 32 * 1024 * 1024
+_CACHE_DIR = Path.home() / ".cache/talkingboats/search"
+_LOG = logging.getLogger(__name__)
+_Signature = tuple[int, int, int, int, int]
 
 
 @dataclass(frozen=True)
 class _SearchIndexCacheEntry:
-    signature: tuple[int, int]
+    signature: _Signature
     payload: dict[str, Any]
 
 
 @dataclass(frozen=True)
 class _VectorSearchRuntime:
+    source_count: int
     clips: tuple[dict[str, Any], ...]
     matrix: np.ndarray
     norms: np.ndarray
@@ -146,6 +157,15 @@ def read_search_index(path: Path) -> dict[str, Any]:
             if cached is not None and cached.signature == signature:
                 return cached.payload
 
+            compiled = _compiled_path(cache_key) if signature[-1] >= _CACHE_MIN_BYTES else None
+            if compiled is not None:
+                payload = _read_compiled(compiled, path, signature)
+                if payload is not None:
+                    if _search_index_changed(path, signature):
+                        continue
+                    _SEARCH_INDEX_CACHE[cache_key] = _SearchIndexCacheEntry(signature, payload)
+                    return payload
+
             try:
                 payload = json.loads(path.read_text(encoding="utf-8"))
             except json.JSONDecodeError as exc:
@@ -155,6 +175,13 @@ def read_search_index(path: Path) -> dict[str, Any]:
             if _search_index_changed(path, signature):
                 continue
             assert_public_safe(payload)
+            if compiled is not None and payload.get("status") == "ok":
+                runtime = _vector_search_runtime(payload)
+                if _search_index_changed(path, signature):
+                    continue
+                _write_compiled(compiled, path, signature, payload, runtime)
+            if _search_index_changed(path, signature):
+                continue
             _SEARCH_INDEX_CACHE[cache_key] = _SearchIndexCacheEntry(
                 signature=signature,
                 payload=payload,
@@ -163,12 +190,115 @@ def read_search_index(path: Path) -> dict[str, Any]:
     raise SearchIndexUnavailable("clip search index changed while loading")
 
 
-def _search_index_signature(path: Path) -> tuple[int, int]:
+def _compiled_path(path: Path) -> Path | None:
+    # This cache is private and disposable. Never write into a published site.
+    try:
+        _CACHE_DIR.mkdir(parents=True, mode=0o700, exist_ok=True)
+        info = _CACHE_DIR.lstat()
+        if info.st_uid != os.getuid() or info.st_mode & 0o077 or _CACHE_DIR.is_symlink():
+            return None
+        return _CACHE_DIR / (hashlib.sha256(os.fsencode(path)).hexdigest() + ".npz")
+    except OSError:
+        return None
+
+
+def _source_digest(path: Path) -> str:
+    with path.open("rb") as source:
+        return hashlib.file_digest(source, "sha256").hexdigest()
+
+
+def _cache_identity() -> str:
+    # A policy or runtime-format change must force a full source validation.
+    digest = hashlib.sha256(repr(sorted(PUBLIC_EXCLUDED_CHANNELS)).encode())
+    for module in (__file__, security.__file__):
+        digest.update(Path(module).read_bytes())
+    return digest.hexdigest()
+
+
+def _read_compiled(path: Path, source: Path, signature: _Signature) -> dict[str, Any] | None:
+    try:
+        if not path.is_file() or path.is_symlink() or path.stat().st_mode & 0o077:
+            return None
+        if not zipfile.is_zipfile(path):
+            raise ValueError("invalid compiled index")
+        with np.load(path, allow_pickle=False) as data:
+            if str(data["identity"]) != _cache_identity():
+                return None
+            # An hourly publication may replace the file with an identical copy.
+            # Hash only that case, never a normal restart of the same generation.
+            if tuple(data["signature"].tolist()) != signature and (
+                str(data["source_digest"]) != _source_digest(source)
+            ):
+                return None
+            payload = json.loads(data["metadata"].tobytes())
+            if not isinstance(payload, dict) or not isinstance(payload.get("clips"), list):
+                raise ValueError("invalid compiled metadata")
+            reference = payload.pop("_reference")
+            runtime = _VectorSearchRuntime(
+                source_count=payload.pop("_source_count"),
+                clips=tuple(payload["clips"]),
+                matrix=data["matrix"],
+                norms=data["norms"],
+                started_at_seconds=data["times"],
+                reference_time=_parse_utc(reference) if reference else None,
+            )
+            count = len(runtime.clips)
+            if (
+                runtime.matrix.ndim != 2
+                or runtime.matrix.shape[0] != count
+                or runtime.norms.shape != (count,)
+                or runtime.started_at_seconds.shape != (count,)
+            ):
+                raise ValueError("inconsistent compiled index")
+            payload["_vector_search_runtime"] = runtime
+            _LOG.info("event=clip_search_cache status=hit clips=%d", count)
+            return payload
+    except (OSError, ValueError, KeyError, TypeError, EOFError, zipfile.BadZipFile):
+        _LOG.warning("event=clip_search_cache status=invalid")
+        return None
+
+
+def _write_compiled(
+    path: Path, source: Path, signature: _Signature, index: dict, runtime: _VectorSearchRuntime
+) -> None:
+    # Publish one atomic generation, even when dev and prod cold-start together.
+    metadata = {k: v for k, v in index.items() if k not in ("clips", "_vector_search_runtime")}
+    metadata.update(
+        clips=runtime.clips,
+        _source_count=runtime.source_count,
+        _reference=runtime.reference_time.isoformat() if runtime.reference_time else None,
+    )
+    try:
+        source_digest = _source_digest(source)
+        if _search_index_changed(source, signature):
+            return
+        with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as stream:
+            try:
+                np.savez(
+                    stream,
+                    identity=_cache_identity(),
+                    signature=np.asarray(signature, dtype=np.uint64),
+                    source_digest=source_digest,
+                    metadata=np.frombuffer(json.dumps(metadata).encode(), dtype=np.uint8),
+                    matrix=runtime.matrix,
+                    norms=runtime.norms,
+                    times=runtime.started_at_seconds,
+                )
+                stream.close()
+                os.replace(stream.name, path)
+            finally:
+                Path(stream.name).unlink(missing_ok=True)
+        _LOG.info("event=clip_search_cache status=built clips=%d", len(runtime.clips))
+    except OSError:
+        _LOG.warning("event=clip_search_cache status=write_failed")
+
+
+def _search_index_signature(path: Path) -> _Signature:
     stat = path.stat()
-    return stat.st_mtime_ns, stat.st_size
+    return stat.st_dev, stat.st_ino, stat.st_ctime_ns, stat.st_mtime_ns, stat.st_size
 
 
-def _search_index_changed(path: Path, signature: tuple[int, int]) -> bool:
+def _search_index_changed(path: Path, signature: _Signature) -> bool:
     try:
         return _search_index_signature(path) != signature
     except FileNotFoundError:
@@ -191,14 +321,9 @@ def search_clips(
     if limit <= 0:
         raise ValueError("limit must be positive")
     recency_key = recency if recency in SEARCH_RECENCY_WINDOWS else "7d"
-    clips = [
-        clip
-        for clip in index.get("clips", [])
-        if isinstance(clip, dict) and clip.get("channel") not in PUBLIC_EXCLUDED_CHANNELS
-    ]
-    if index.get("status") != "ok" or not clips:
+    if index.get("status") != "ok":
         raise SearchIndexUnavailable("clip search index is not ready")
-    runtime = _vector_search_runtime(index, clips)
+    runtime = _vector_search_runtime(index)
     embedding_model = str(index.get("embedding_model") or DEFAULT_SEARCH_EMBEDDING_MODEL)
     query_embedding = (
         query_vector if query_vector is not None else embed_query(normalized_query, embedding_model)
@@ -210,19 +335,25 @@ def search_clips(
     if query_array.ndim == 1 and runtime.matrix.shape[1:] == query_array.shape:
         query_norm = float(np.linalg.norm(query_array))
         if query_norm > 0:
-            candidate_indexes = (
-                np.arange(len(runtime.clips))
-                if cutoff is None
-                else np.flatnonzero(runtime.started_at_seconds >= cutoff.timestamp())
+            if cutoff is None:
+                candidates = None
+                matrix, norms = runtime.matrix, runtime.norms
+            else:
+                candidates = np.flatnonzero(runtime.started_at_seconds >= cutoff.timestamp())
+                matrix, norms = runtime.matrix[candidates], runtime.norms[candidates]
+            scores = (matrix @ query_array) / (norms * query_norm)
+            # Compare in double precision as in the original Python score check.
+            hits = np.flatnonzero(
+                np.isfinite(scores) & (scores.astype(float) >= MINIMUM_SEARCH_SCORE)
             )
-            candidate_scores = (runtime.matrix[candidate_indexes] @ query_array) / (
-                runtime.norms[candidate_indexes] * query_norm
-            )
-            for runtime_index, score in zip(
-                candidate_indexes.tolist(),
-                candidate_scores.tolist(),
-                strict=True,
-            ):
+            # Only the best scores can survive the final sort. Preserve ties,
+            # stable ordering and the full candidate set for feedback exclusions.
+            if not excluded_clips and hits.size > limit:
+                threshold = np.partition(scores[hits], -limit)[-limit]
+                hits = hits[scores[hits] >= threshold]
+            for position in hits.tolist():
+                runtime_index = position if candidates is None else int(candidates[position])
+                score = float(scores[position])
                 clip = runtime.clips[runtime_index]
                 if (
                     excluded_clips
@@ -231,9 +362,7 @@ def search_clips(
                     continue
                 if clip.get("channel") in PUBLIC_EXCLUDED_CHANNELS:
                     continue
-                if not number_is_finite(score) or score < MINIMUM_SEARCH_SCORE:
-                    continue
-                scored.append((score, runtime.clips[runtime_index]))
+                scored.append((score, clip))
     scored.sort(key=lambda item: (item[0], str(item[1].get("started_at") or "")), reverse=True)
     results = [_search_result(clip, score) for score, clip in scored[:limit]]
     payload = {
@@ -249,7 +378,7 @@ def search_clips(
         "recency_cutoff": cutoff.isoformat().replace("+00:00", "Z") if cutoff else None,
         "index": {
             "generated_at": index.get("generated_at"),
-            "source_clip_count": len(clips),
+            "source_clip_count": runtime.source_count,
             "embedding_model": embedding_model,
         },
         "results": results,
@@ -258,10 +387,7 @@ def search_clips(
     return payload
 
 
-def _vector_search_runtime(
-    index: dict[str, Any],
-    clips: list[dict[str, Any]],
-) -> _VectorSearchRuntime:
+def _vector_search_runtime(index: dict[str, Any]) -> _VectorSearchRuntime:
     runtime = index.get("_vector_search_runtime")
     if isinstance(runtime, _VectorSearchRuntime):
         return runtime
@@ -269,6 +395,13 @@ def _vector_search_runtime(
         runtime = index.get("_vector_search_runtime")
         if isinstance(runtime, _VectorSearchRuntime):
             return runtime
+        clips = [
+            clip
+            for clip in index.get("clips", [])
+            if isinstance(clip, dict) and clip.get("channel") not in PUBLIC_EXCLUDED_CHANNELS
+        ]
+        if not clips:
+            raise SearchIndexUnavailable("clip search index is not ready")
         runtime = _build_vector_search_runtime(index, clips)
         index["_vector_search_runtime"] = runtime
         for clip in clips:
@@ -311,6 +444,7 @@ def _build_vector_search_runtime(
     valid_rows = np.isfinite(matrix).all(axis=1) & np.isfinite(norms) & (norms > 0)
     valid_indexes = np.flatnonzero(valid_rows).tolist()
     return _VectorSearchRuntime(
+        source_count=len(clips),
         clips=tuple(runtime_clips[index] for index in valid_indexes),
         matrix=matrix[valid_rows],
         norms=norms[valid_rows],

@@ -30,7 +30,7 @@ raw_bucket_output="${TALKINGBOATS_LEXICAL_RAW_BUCKET_OUTPUT:-raw_audio_bucket}"
 raw_bucket="${TALKINGBOATS_RAW_BUCKET:-}"
 tofu_dir="${TALKINGBOATS_TOFU_DIR:-infra/opentofu}"
 search_warm_url="${TALKINGBOATS_SEARCH_WARM_URL:-}"
-search_warm_timeout_seconds="${TALKINGBOATS_SEARCH_WARM_TIMEOUT_SECONDS:-30}"
+search_warm_timeout_seconds="${TALKINGBOATS_SEARCH_WARM_TIMEOUT_SECONDS:-90}"
 dev_generated_asset_url="${TALKINGBOATS_DEV_GENERATED_ASSET_URL:-https://dev.seattleboatradio.com/public_manifest.json}"
 
 usage() {
@@ -59,7 +59,7 @@ Environment overrides:
   TALKINGBOATS_LEXICAL_RAW_BUCKET_OUTPUT OpenTofu output name for raw bucket
   TALKINGBOATS_RAW_BUCKET               Raw bucket override; skips OpenTofu output lookup
   TALKINGBOATS_SEARCH_WARM_URL          Private read-only search URL used to warm the refreshed index
-  TALKINGBOATS_SEARCH_WARM_TIMEOUT_SECONDS Search warmup timeout; defaults to 30 seconds
+  TALKINGBOATS_SEARCH_WARM_TIMEOUT_SECONDS Search warmup timeout; defaults to 90 seconds
   TALKINGBOATS_DEV_GENERATED_ASSET_URL  Tailnet dev manifest URL used to validate generated assets
 EOF
 }
